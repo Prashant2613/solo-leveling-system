@@ -73,43 +73,48 @@
         </span>
         <span id="menu-sync-dot" class="menu-sync-dot" title="Sync status"></span>
       </button>
-
-      <div id="system-menu-drawer" class="system-menu-drawer" hidden>
-        <div class="menu-drawer-header">
-          <span class="sys-prefix">[ SYSTEM MENU ]</span>
-        </div>
-        <button class="menu-item-btn" data-menu-view="profile" type="button">
-          <span>PROFILE &amp; ATTRIBUTES</span>
-          <span class="menu-tag">STATUS</span>
-        </button>
-        <button class="menu-item-btn" data-menu-view="ranks" type="button">
-          <span>RANKS HIERARCHY</span>
-          <span class="menu-tag">10 TIERS</span>
-        </button>
-        <button class="menu-item-btn" data-menu-view="log" type="button">
-          <span>SHADOW LOG</span>
-          <span class="menu-tag">HISTORY</span>
-        </button>
-        <div class="menu-divider"></div>
-        <button id="menu-sync-btn" class="menu-item-btn" type="button">
-          <span>CLOUD SYNC</span>
-          <span id="sync-label" class="menu-pill">LOCAL</span>
-        </button>
-        <button id="btn-sound-toggle" class="menu-item-btn" type="button">
-          <span>SYSTEM SOUND</span>
-          <span id="sound-icon" class="menu-pill">SFX ON</span>
-        </button>
-        <button id="btn-open-settings" class="menu-item-btn" type="button">
-          <span>CONFIG &amp; VAULT</span>
-          <span class="menu-tag">DATA</span>
-        </button>
-        <button id="btn-install-app" class="menu-item-btn is-install" type="button" hidden>
-          <span>INSTALL APP</span>
-          <span class="menu-pill install">PWA</span>
-        </button>
-      </div>
     </div>
   </header>
+
+  <!-- THREE-LINE SYSTEM MENU DRAWER (Fixed at body root so never clipped on mobile) -->
+  <div id="system-menu-drawer" class="system-menu-drawer" hidden>
+    <div class="menu-drawer-header">
+      <span class="sys-prefix">[ SYSTEM MENU ]</span>
+    </div>
+    <button class="menu-item-btn" data-menu-view="profile" type="button">
+      <span>PROFILE &amp; ATTRIBUTES</span>
+      <span class="menu-tag">STATUS</span>
+    </button>
+    <button class="menu-item-btn" data-menu-view="leaderboard" type="button">
+      <span>LEADERBOARD</span>
+      <span class="menu-tag">WEEK / MONTH</span>
+    </button>
+    <button class="menu-item-btn" data-menu-view="ranks" type="button">
+      <span>RANKS HIERARCHY</span>
+      <span class="menu-tag">10 TIERS</span>
+    </button>
+    <button class="menu-item-btn" data-menu-view="log" type="button">
+      <span>SHADOW LOG</span>
+      <span class="menu-tag">HISTORY</span>
+    </button>
+    <div class="menu-divider"></div>
+    <button id="menu-sync-btn" class="menu-item-btn" type="button">
+      <span>CLOUD SYNC</span>
+      <span id="sync-label" class="menu-pill">LOCAL</span>
+    </button>
+    <button id="btn-sound-toggle" class="menu-item-btn" type="button">
+      <span>SYSTEM SOUND</span>
+      <span id="sound-icon" class="menu-pill">SFX ON</span>
+    </button>
+    <button id="btn-open-settings" class="menu-item-btn" type="button">
+      <span>CONFIG &amp; VAULT</span>
+      <span class="menu-tag">DATA</span>
+    </button>
+    <button id="btn-install-app" class="menu-item-btn is-install" type="button" hidden>
+      <span>INSTALL APP</span>
+      <span class="menu-pill install">PWA</span>
+    </button>
+  </div>
 
   <main class="hud-shell">
     <!-- VIEW 1: CLEAN SINGLE-COLUMN QUESTS (BLUE DAILY ON TOP, BOSS BELOW) -->
@@ -435,31 +440,44 @@
         </section>
       </div>
     </section>
+
+    <!-- VIEW 5: PROPER LEADERBOARD TAB (WEEKLY, MONTHLY & ALL-TIME) -->
+    <section id="view-leaderboard" class="hud-view">
+      <div class="system-window full-window leaderboard-page">
+        <div class="corner-bracket tl"></div>
+        <div class="corner-bracket tr"></div>
+        <div class="corner-bracket bl"></div>
+        <div class="corner-bracket br"></div>
+
+        <div class="window-header lb-page-header">
+          <div class="window-title-group">
+            <span class="sys-prefix">[ HUNTER ASSOCIATION RANKINGS ]</span>
+            <h2 class="window-title">LEADERBOARD</h2>
+          </div>
+
+          <div class="lb-toolbar">
+            <div class="lb-period-tabs" role="tablist" aria-label="Leaderboard Period">
+              <button class="lb-period-tab is-active" data-lb-period="weekly" type="button">WEEKLY</button>
+              <button class="lb-period-tab" data-lb-period="monthly" type="button">MONTHLY</button>
+              <button class="lb-period-tab" data-lb-period="all" type="button">ALL-TIME</button>
+            </div>
+            <span id="lb-period-label" class="lb-period-chip mono-num">THIS WEEK</span>
+            <button id="btn-lb-refresh" class="sys-btn accent-outline" type="button">REFRESH ↻</button>
+          </div>
+        </div>
+
+        <div id="lb-my-summary" class="lb-my-summary" hidden></div>
+        <div id="leaderboard-list" class="lb-page-list"></div>
+      </div>
+    </section>
   </main>
 
-  <!-- FLOATING BOTTOM-LEFT LEADERBOARD WINDOW -->
-  <aside id="leaderboard-widget" class="system-window leaderboard-float" aria-label="Hunter Leaderboard">
-    <div class="corner-bracket tl"></div>
-    <div class="corner-bracket tr"></div>
-    <div class="corner-bracket bl"></div>
-    <div class="corner-bracket br"></div>
-
-    <div class="lb-header">
-      <div class="lb-title-group">
-        <span class="lb-icon">🏆</span>
-        <span class="lb-title">LEADERBOARD</span>
-        <span id="lb-count" class="lb-count mono-num">0</span>
-      </div>
-      <div class="lb-controls">
-        <button id="btn-lb-refresh" class="lb-ctrl-btn" type="button" title="Refresh Leaderboard">↻</button>
-        <button id="btn-lb-toggle" class="lb-ctrl-btn" type="button" title="Minimize / Expand">—</button>
-      </div>
-    </div>
-
-    <div id="lb-body" class="lb-body">
-      <div id="leaderboard-list" class="lb-list"></div>
-    </div>
-  </aside>
+  <!-- COMPACT FLOATING BOTTOM-LEFT LEADERBOARD LAUNCHER -->
+  <button id="lb-float-trigger" class="lb-float-launcher" type="button" title="Open Weekly & Monthly Leaderboard">
+    <span class="lb-icon">🏆</span>
+    <span class="lb-title">LEADERBOARD</span>
+    <span id="lb-count" class="lb-count mono-num">0</span>
+  </button>
 
   <!-- MODAL: CREATE / EDIT QUEST OR BOSS -->
   <div id="quest-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="quest-modal-title" hidden>

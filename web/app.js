@@ -118,6 +118,10 @@ class SoloLevelingApp {
     this.activeView = 'dashboard';
     this.expandedIds = new Set();
     this.leaderboardEntries = [];
+    this.leaderboardPeriod = 'weekly';
+    this.leaderboardWeekLabel = 'THIS WEEK';
+    this.leaderboardMonthLabel = 'THIS MONTH';
+    this.leaderboardError = null;
     this.saveTimer = null;
     this.fireGlazeTimer = null;
     this.emberSurgeUntil = 0;
@@ -165,7 +169,6 @@ class SoloLevelingApp {
     systemAudio.setEnabled(this.state.soundEnabled);
     this.bindEvents();
     this.initParticles();
-    this.initLeaderboardWindow();
     this.renderAll();
     this.fetchLeaderboard();
     this.startClockLoop();
@@ -369,64 +372,143 @@ class SoloLevelingApp {
     }, 25000);
   }
 
-  async fetchLeaderboard() {
+  async fetchLeaderboard({ showFeedback = false } = {}) {
+    this.leaderboardError = null;
     try {
-      const res = await fetch('/api/leaderboard', { cache: 'no-store' });
-      if (!res.ok) return;
+      const todayKey = encodeURIComponent(getLocalDateKey());
+      const res = await fetch(`/api/leaderboard?today=${todayKey}`, { cache: 'no-store' });
+      if (!res.ok) {
+        this.leaderboardError = `Server returned HTTP ${res.status}`;
+        this.renderLeaderboard();
+        return;
+      }
       const data = await res.json();
       if (data.ok && Array.isArray(data.entries)) {
         this.leaderboardEntries = data.entries;
+        this.leaderboardWeekLabel = data.weekLabel || 'THIS WEEK';
+        this.leaderboardMonthLabel = data.monthLabel || 'THIS MONTH';
+        this.renderLeaderboard();
+        if (showFeedback) {
+          this.showToast('LEADERBOARD UPDATED', `${data.entries.length} Hunter(s) ranked.`);
+        }
+      } else {
+        this.leaderboardError = 'Unexpected leaderboard response.';
         this.renderLeaderboard();
       }
     } catch {
-      // ignore transient network errors
-    }
-  }
-
-  initLeaderboardWindow() {
-    const widget = document.getElementById('leaderboard-widget');
-    if (!widget) return;
-    if (window.innerWidth < 1100) {
-      widget.classList.add('is-minimized');
-      const btn = document.getElementById('btn-lb-toggle');
-      if (btn) btn.textContent = '+';
+      this.leaderboardError = 'Unable to reach server. Check your connection and tap REFRESH.';
+      this.renderLeaderboard();
     }
   }
 
   renderLeaderboard() {
     const listEl = document.getElementById('leaderboard-list');
     const countEl = document.getElementById('lb-count');
+    const periodLabelEl = document.getElementById('lb-period-label');
+    const summaryEl = document.getElementById('lb-my-summary');
     if (!listEl || !countEl) return;
 
-    const entries = this.leaderboardEntries || [];
-    countEl.textContent = String(entries.length);
+    const rawEntries = Array.isArray(this.leaderboardEntries) ? this.leaderboardEntries : [];
+    countEl.textContent = String(rawEntries.length);
 
-    if (entries.length === 0) {
-      listEl.innerHTML = `<div class="lb-empty">No cloud hunters yet. Create a Cloud Sync ID to join the rankings!</div>`;
+    if (periodLabelEl) {
+      periodLabelEl.textContent =
+        this.leaderboardPeriod === 'weekly'
+          ? `WEEK ${this.leaderboardWeekLabel}`
+          : this.leaderboardPeriod === 'monthly'
+            ? this.leaderboardMonthLabel.toUpperCase()
+            : 'ALL-TIME';
+    }
+
+    if (this.leaderboardError && rawEntries.length === 0) {
+      if (summaryEl) summaryEl.hidden = true;
+      listEl.innerHTML = `<div class="lb-empty">${escapeHtml(this.leaderboardError)}</div>`;
       return;
     }
 
+    if (rawEntries.length === 0) {
+      if (summaryEl) summaryEl.hidden = true;
+      listEl.innerHTML = `<div class="lb-empty">No cloud hunters yet. Open ☰ → CLOUD SYNC to create your Hunter ID and join the rankings!</div>`;
+      return;
+    }
+
+    const expKey =
+      this.leaderboardPeriod === 'weekly'
+        ? 'weeklyExp'
+        : this.leaderboardPeriod === 'monthly'
+          ? 'monthlyExp'
+          : 'exp';
+
+    const sorted = [...rawEntries].sort((a, b) => {
+      const diff = Number(b[expKey] || 0) - Number(a[expKey] || 0);
+      if (diff !== 0) return diff;
+      return Number(b.exp || 0) - Number(a.exp || 0);
+    });
+
     const myId = this.syncSession?.syncId || (this.cloudMode ? null : 'local');
-    listEl.innerHTML = entries
+    const myIdx = myId ? sorted.findIndex((e) => e.syncId === myId) : -1;
+
+    if (summaryEl) {
+      if (myIdx !== -1) {
+        const me = sorted[myIdx];
+        const myRank = getRankForExp(me.exp);
+        const myPeriodExp = Number(me[expKey] || 0);
+        summaryEl.hidden = false;
+        summaryEl.innerHTML = `
+          <div>
+            <span class="sys-prefix" style="font-size:0.7rem">[ YOUR STANDING ]</span>
+            <div style="font-family:var(--font-display);font-size:0.95rem;color:#fff;margin-top:2px;">
+              RANK #${myIdx + 1} OF ${sorted.length} • ${escapeHtml(myRank.shortLabel)} (${escapeHtml(myRank.classification)})
+            </div>
+          </div>
+          <div class="mono-num" style="text-align:right;color:#fde68a;font-weight:700;">
+            ${myPeriodExp.toLocaleString()} ${this.leaderboardPeriod === 'all' ? 'TOTAL EXP' : `${this.leaderboardPeriod.toUpperCase()} EXP`}
+          </div>
+        `;
+      } else {
+        summaryEl.hidden = true;
+      }
+    }
+
+    listEl.innerHTML = sorted
       .map((entry, idx) => {
         const pos = idx + 1;
-        const rank = getRankForExp(entry.exp);
-        const lvl = getLevelInfo(entry.exp).level;
+        const totalExp = Number(entry.exp || 0);
+        const periodExp = Number(entry[expKey] || 0);
+        const rank = getRankForExp(totalExp);
+        const lvl = getLevelInfo(totalExp).level;
         const isMe = myId && entry.syncId === myId;
         const topClass = pos === 1 ? 'top-1' : pos === 2 ? 'top-2' : pos === 3 ? 'top-3' : '';
         const avatarHtml = entry.avatar
           ? `<img src="${escapeHtml(entry.avatar)}" alt="${escapeHtml(entry.hunterName)}" />`
           : renderAnimeHunterFigure(rank, { mode: 'avatar' });
 
+        const periodTag =
+          this.leaderboardPeriod === 'weekly'
+            ? 'THIS WEEK'
+            : this.leaderboardPeriod === 'monthly'
+              ? 'THIS MONTH'
+              : 'TOTAL EXP';
+
         return `
           <div class="lb-row ${isMe ? 'is-me' : ''}">
             <span class="lb-pos ${topClass}">#${pos}</span>
             <div class="lb-avatar">${avatarHtml}</div>
             <div class="lb-info">
-              <div class="lb-name">${escapeHtml(entry.hunterName)}${isMe ? ' (YOU)' : ''}</div>
-              <div class="lb-rank-sub">${escapeHtml(rank.shortLabel)} • ${escapeHtml(rank.classification)} • LV.${lvl}</div>
+              <div class="lb-name">
+                ${escapeHtml(entry.hunterName)}${isMe ? ' (YOU)' : ''}
+                <span class="lb-handle">@${escapeHtml(entry.syncId)}</span>
+              </div>
+              <div class="lb-rank-sub">
+                <span style="color:${rank.accent};font-weight:700">${escapeHtml(rank.shortLabel)} • ${escapeHtml(rank.classification)}</span>
+                <span>LV.${lvl}</span>
+                <span>BOSSES: ${Number(entry.bossesSlain || 0)}</span>
+              </div>
             </div>
-            <div class="lb-exp">${Number(entry.exp || 0).toLocaleString()}<br><span style="opacity:0.7;font-size:0.56rem">EXP</span></div>
+            <div class="lb-exp">
+              ${periodExp.toLocaleString()} EXP
+              <span class="lb-exp-sub">${this.leaderboardPeriod === 'all' ? periodTag : `${periodTag} • Total ${totalExp.toLocaleString()}`}</span>
+            </div>
           </div>
         `;
       })
@@ -1714,10 +1796,14 @@ class SoloLevelingApp {
       if (menuBtn) menuBtn.setAttribute('aria-expanded', 'false');
     };
 
-    // Three-line Hamburger Menu
+    // Three-line Hamburger Menu (positioned cleanly under button inside viewport)
     menuBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       const willOpen = menuDrawer.hidden;
+      if (willOpen) {
+        const rect = menuBtn.getBoundingClientRect();
+        menuDrawer.style.top = `${Math.min(rect.bottom + 8, Math.max(60, window.innerHeight - 280))}px`;
+      }
       menuDrawer.hidden = !willOpen;
       menuBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
       systemAudio.playTick();
@@ -1731,7 +1817,9 @@ class SoloLevelingApp {
 
     document.querySelectorAll('[data-menu-view]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        this.switchView(btn.dataset.menuView);
+        const viewName = btn.dataset.menuView;
+        this.switchView(viewName);
+        if (viewName === 'leaderboard') this.fetchLeaderboard();
         closeMenu();
       });
     });
@@ -1840,17 +1928,25 @@ class SoloLevelingApp {
       this.showToast('AVATAR RESET', 'Switched back to Solo Leveling Rank Figure.');
     });
 
-    // Floating Leaderboard Controls
-    document.getElementById('btn-lb-refresh').addEventListener('click', () => {
-      systemAudio.playTick();
+    // Leaderboard View & Floating Launcher Controls
+    document.getElementById('lb-float-trigger').addEventListener('click', () => {
+      closeMenu();
+      this.switchView('leaderboard');
       this.fetchLeaderboard();
     });
-    document.getElementById('btn-lb-toggle').addEventListener('click', () => {
-      const widget = document.getElementById('leaderboard-widget');
-      const toggleBtn = document.getElementById('btn-lb-toggle');
-      const minimized = widget.classList.toggle('is-minimized');
-      toggleBtn.textContent = minimized ? '+' : '—';
+    document.getElementById('btn-lb-refresh').addEventListener('click', () => {
       systemAudio.playTick();
+      this.fetchLeaderboard({ showFeedback: true });
+    });
+    document.querySelectorAll('[data-lb-period]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.leaderboardPeriod = btn.dataset.lbPeriod;
+        document.querySelectorAll('[data-lb-period]').forEach((b) => {
+          b.classList.toggle('is-active', b === btn);
+        });
+        systemAudio.playTick();
+        this.renderLeaderboard();
+      });
     });
 
     // Modal Openers

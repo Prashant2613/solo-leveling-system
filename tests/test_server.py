@@ -283,10 +283,35 @@ class TestSystemServer(unittest.TestCase):
 
     def test_leaderboard_privacy_avatar_sanitization_and_rate_limit(self) -> None:
         valid_img = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA=="
-        # Register User A (lower EXP) and User B (higher EXP, invalid avatar stripped)
+        # Register User A (lower total EXP, higher weekly EXP) and User B (higher total EXP, older month activity)
         for uid, code, payload in [
-            ("hunter_a", "pass1111", {"hunterName": "ALPHA", "exp": 320, "customAvatar": valid_img, "dailyQuests": [{"title": "SECRET"}]}),
-            ("hunter_b", "pass2222", {"hunterName": "OMEGA", "exp": 1500, "customAvatar": "javascript:alert(1)"}),
+            (
+                "hunter_a",
+                "pass1111",
+                {
+                    "hunterName": "ALPHA",
+                    "exp": 320,
+                    "customAvatar": valid_img,
+                    "dailyQuests": [{"title": "SECRET"}],
+                    "dailyActivity": {
+                        "2026-12-26": {"quests": 3, "exp": 220},
+                        "2026-12-10": {"quests": 2, "exp": 100},
+                    },
+                },
+            ),
+            (
+                "hunter_b",
+                "pass2222",
+                {
+                    "hunterName": "OMEGA",
+                    "exp": 1500,
+                    "customAvatar": "javascript:alert(1)",
+                    "dailyActivity": {
+                        "2026-12-05": {"quests": 4, "exp": 500},
+                        "2026-11-20": {"quests": 5, "exp": 1000},
+                    },
+                },
+            ),
         ]:
             req = urllib.request.Request(
                 f"{self.base_url}/api/sync/register",
@@ -297,13 +322,19 @@ class TestSystemServer(unittest.TestCase):
             with urllib.request.urlopen(req) as resp:
                 self.assertEqual(resp.status, 200)
 
-        with urllib.request.urlopen(f"{self.base_url}/api/leaderboard") as resp:
+        with urllib.request.urlopen(f"{self.base_url}/api/leaderboard?today=2026-12-26") as resp:
             lb = json.loads(resp.read().decode("utf-8"))
             self.assertTrue(lb["ok"])
+            self.assertEqual(lb["weekLabel"], "2026-W52")
+            self.assertEqual(lb["monthLabel"], "December 2026")
             self.assertGreaterEqual(len(lb["entries"]), 2)
             self.assertEqual(lb["entries"][0]["hunterName"], "OMEGA")
+            self.assertEqual(lb["entries"][0]["weeklyExp"], 0)
+            self.assertEqual(lb["entries"][0]["monthlyExp"], 500)
             self.assertIsNone(lb["entries"][0]["avatar"])
             self.assertEqual(lb["entries"][1]["hunterName"], "ALPHA")
+            self.assertEqual(lb["entries"][1]["weeklyExp"], 220)
+            self.assertEqual(lb["entries"][1]["monthlyExp"], 320)
             self.assertEqual(lb["entries"][1]["avatar"], valid_img)
             # Ensure private tasks/passcodes are NEVER returned in leaderboard
             self.assertNotIn("dailyQuests", lb["entries"][1])

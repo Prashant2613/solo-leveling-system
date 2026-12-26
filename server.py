@@ -22,9 +22,10 @@ import urllib.error
 import urllib.request
 import webbrowser
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator
+from urllib.parse import parse_qs, urlparse
 
 ROOT_DIR = Path(__file__).resolve().parent
 WEB_DIR = ROOT_DIR / "web"
@@ -326,8 +327,18 @@ class SystemStore:
         with DB_LOCK, self._connect() as conn:
             conn.execute("DELETE FROM sessions WHERE token = ?", (token_digest,))
 
-    def get_leaderboard(self, *, include_local: bool = False, limit: int = 50) -> list[dict[str, Any]]:
-        """Return ONLY public sanitized hunter rankings (never passcodes, tokens, or tasks)."""
+    def get_leaderboard(
+        self,
+        *,
+        include_local: bool = False,
+        limit: int = 50,
+        ref_date: date | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return ONLY public sanitized hunter rankings with weekly, monthly, and all-time EXP."""
+        today = ref_date or utc_now().date()
+        current_iso_year, current_iso_week, _ = today.isocalendar()
+        current_month_prefix = today.strftime("%Y-%m-")
+
         with DB_LOCK, self._connect() as conn:
             if include_local:
                 rows = conn.execute(
@@ -352,7 +363,11 @@ class SystemStore:
                 except json.JSONDecodeError:
                     state = {}
 
-            exp = max(0, int(state.get("exp") or 0))
+            try:
+                exp = max(0, int(float(state.get("exp") or 0)))
+            except (TypeError, ValueError):
+                exp = 0
+
             hunter_name = str(state.get("hunterName") or public_id.upper())[:32]
             avatar = state.get("customAvatar")
             if not isinstance(avatar, str) or len(avatar) > MAX_AVATAR_LEN or not DATA_IMAGE_RE.match(avatar):
@@ -360,11 +375,43 @@ class SystemStore:
             shadow_archive = state.get("shadowArchive")
             bosses_slain = len(shadow_archive) if isinstance(shadow_archive, list) else 0
 
+            weekly_exp = 0
+            monthly_exp = 0
+            weekly_quests = 0
+            monthly_quests = 0
+            daily_activity = state.get("dailyActivity")
+            if isinstance(daily_activity, dict):
+                for day_key, stats in daily_activity.items():
+                    if not isinstance(day_key, str) or not isinstance(stats, dict):
+                        continue
+                    try:
+                        d_obj = date.fromisoformat(day_key[:10])
+                    except ValueError:
+                        continue
+                    try:
+                        day_exp = max(0, int(float(stats.get("exp") or 0)))
+                        day_quests = max(0, int(float(stats.get("quests") or 0)))
+                    except (TypeError, ValueError):
+                        day_exp = 0
+                        day_quests = 0
+
+                    d_iso = d_obj.isocalendar()
+                    if d_iso[0] == current_iso_year and d_iso[1] == current_iso_week:
+                        weekly_exp += day_exp
+                        weekly_quests += day_quests
+                    if day_key.startswith(current_month_prefix):
+                        monthly_exp += day_exp
+                        monthly_quests += day_quests
+
             entries.append(
                 {
                     "syncId": public_id,
                     "hunterName": hunter_name,
                     "exp": exp,
+                    "weeklyExp": weekly_exp,
+                    "monthlyExp": monthly_exp,
+                    "weeklyQuests": weekly_quests,
+                    "monthlyQuests": monthly_quests,
                     "avatar": avatar,
                     "bossesSlain": bosses_slain,
                     "updatedAt": row["updated_at"],
@@ -453,8 +500,31 @@ class SystemRequestHandler(http.server.SimpleHTTPRequestHandler):
             return
 
         if clean_path == "/api/leaderboard":
-            entries = self.store.get_leaderboard(include_local=self._is_localhost_client(), limit=50)
-            self._send_json(200, {"ok": True, "entries": entries})
+            parsed_url = urlparse(self.path)
+            qs = parse_qs(parsed_url.query)
+            ref_date: date | None = None
+            today_param = (qs.get("today") or [""])[0].strip()
+            if today_param:
+                try:
+                    ref_date = date.fromisoformat(today_param[:10])
+                except ValueError:
+                    ref_date = None
+            entries = self.store.get_leaderboard(
+                include_local=self._is_localhost_client(),
+                limit=50,
+                ref_date=ref_date,
+            )
+            used_date = ref_date or utc_now().date()
+            iso_yr, iso_wk, _ = used_date.isocalendar()
+            self._send_json(
+                200,
+                {
+                    "ok": True,
+                    "weekLabel": f"{iso_yr}-W{iso_wk:02d}",
+                    "monthLabel": used_date.strftime("%B %Y"),
+                    "entries": entries,
+                },
+            )
             return
 
         if clean_path == "/api/sync/me":

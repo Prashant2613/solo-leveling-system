@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: solo-leveling-system
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/health
+    envVars:
+      - key: SOLO_CLOUD_MODE
+        value: "1"
+      - key: SOLO_DATA_DIR
+        value: /var/data
+    disk:
+      name: solo-leveling-data
+      mountPath: /var/data
+      sizeGB: 1

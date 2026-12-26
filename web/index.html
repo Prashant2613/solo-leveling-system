@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#040a18" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>[SYSTEM] Solo Leveling — Hunter Self-Improvement</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="./assets/icon-192.png" />
+  <link rel="apple-touch-icon" href="./assets/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Orbitron:wght@600;700;800;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <canvas id="mana-particles" aria-hidden="true"></canvas>
+  <div class="scanlines" aria-hidden="true"></div>
+
+  <!-- Full-screen Fire Glaze Layer triggered on Rank Increase -->
+  <div id="fire-glaze-screen" class="fire-glaze-screen" aria-hidden="true"></div>
+
+  <!-- Floating System Toasts -->
+  <div id="system-toasts" class="system-toasts" aria-live="polite"></div>
+
+  <!-- Top HUD Navigation Bar -->
+  <header class="hud-topbar">
+    <!-- TOP-LEFT HUNTER PROFILE BAR (Rank + Progress Bar + Click to Open Profile) -->
+    <button id="topbar-profile-btn" class="hud-profile-card" type="button" title="Open Hunter Profile & Attributes">
+      <div id="topbar-avatar-frame" class="topbar-avatar-frame"></div>
+      <div class="topbar-profile-meta">
+        <div class="topbar-profile-top">
+          <strong id="topbar-hunter-name" class="topbar-hunter-name">SUNG JINWOO</strong>
+          <span id="topbar-level-pill" class="topbar-level-pill mono-num">LV.01</span>
+        </div>
+        <div class="topbar-rank-row">
+          <span id="topbar-rank-badge" class="topbar-rank-badge">E-RANK</span>
+          <span id="topbar-rank-class" class="topbar-rank-class">Normal, Human</span>
+        </div>
+        <div class="topbar-progress-wrap">
+          <div class="topbar-progress-track">
+            <div id="topbar-rank-fill" class="topbar-progress-fill" style="width: 0%"></div>
+          </div>
+          <span id="topbar-rank-pct" class="topbar-rank-pct mono-num">0%</span>
+        </div>
+      </div>
+    </button>
+
+    <nav class="hud-nav" aria-label="System Views">
+      <button class="nav-tab is-active" data-view="dashboard" type="button">
+        <span class="nav-dot"></span>
+        QUESTS
+      </button>
+      <button class="nav-tab" data-view="profile" type="button">
+        <span class="nav-dot"></span>
+        PROFILE
+      </button>
+      <button class="nav-tab" data-view="ranks" type="button">
+        <span class="nav-dot"></span>
+        RANKS
+      </button>
+      <button class="nav-tab" data-view="log" type="button">
+        <span class="nav-dot"></span>
+        SHADOW LOG
+      </button>
+    </nav>
+
+    <div class="hud-actions">
+      <button id="sync-badge" class="sync-badge" type="button" title="Cloud Sync & Save Status">
+        <span class="sync-pulse"></span>
+        <span id="sync-label">SYNCED</span>
+      </button>
+      <button id="btn-install-app" class="hud-icon-btn install-btn" type="button" hidden title="Install as App on Device">
+        INSTALL APP
+      </button>
+      <button id="btn-sound-toggle" class="hud-icon-btn" type="button" title="Toggle System Sound FX" aria-label="Toggle Sound FX">
+        <span id="sound-icon">SFX ON</span>
+      </button>
+      <button id="btn-open-settings" class="hud-icon-btn" type="button" title="System Vault & Settings" aria-label="System Settings">
+        CONFIG
+      </button>
+    </div>
+  </header>
+
+  <main class="hud-shell">
+    <!-- VIEW 1: CLEAN QUESTS WORKSPACE (DAILY QUEST + BOSS) -->
+    <section id="view-dashboard" class="hud-view is-active">
+      <div class="quests-workspace">
+        <!-- DAILY QUESTS WINDOW -->
+        <section class="system-window quest-window" aria-labelledby="daily-quest-heading">
+          <div class="corner-bracket tl"></div>
+          <div class="corner-bracket tr"></div>
+          <div class="corner-bracket bl"></div>
+          <div class="corner-bracket br"></div>
+
+          <div class="window-header compact-header">
+            <div class="alert-title-row">
+              <span class="quest-badge-icon">!</span>
+              <h2 id="daily-quest-heading" class="window-title">DAILY QUEST</h2>
+            </div>
+            <div class="quest-header-controls">
+              <div class="countdown-box" title="Daily repeat countdown">
+                <span class="countdown-label">RESETS IN</span>
+                <span id="daily-countdown" class="countdown-timer mono-num">00:00:00</span>
+              </div>
+              <button id="btn-add-daily" class="sys-btn primary" type="button">+ ADD DAILY</button>
+            </div>
+          </div>
+
+          <!-- Slim Daily Clear Bonus Bar -->
+          <div class="daily-bonus-banner" id="daily-bonus-banner">
+            <span id="daily-bonus-status" class="daily-bonus-text">Clear all for +75 Bonus EXP</span>
+            <div class="daily-bonus-meter">
+              <span id="daily-bonus-ratio" class="mono-num">0 / 0</span>
+              <div class="meter-track bonus-track">
+                <div id="daily-bonus-fill" class="meter-fill bonus-fill" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick-Add Daily Task Bar -->
+          <form id="quick-daily-form" class="quick-add-form" autocomplete="off">
+            <input
+              id="quick-daily-title"
+              class="sys-input quick-input"
+              type="text"
+              maxlength="90"
+              placeholder="Write daily quest name..."
+              required
+            />
+            <select id="quick-daily-stat" class="sys-select" aria-label="Attribute Affinity">
+              <option value="STR">STR</option>
+              <option value="INT">INT</option>
+              <option value="AGI">AGI</option>
+              <option value="VIT">VIT</option>
+              <option value="PER">PER</option>
+            </select>
+            <select id="quick-daily-tier" class="sys-select" aria-label="Difficulty & EXP">
+              <option value="E">E (+25 EXP)</option>
+              <option value="D" selected>D (+40 EXP)</option>
+              <option value="C">C (+60 EXP)</option>
+              <option value="B">B (+85 EXP)</option>
+              <option value="A">A (+120 EXP)</option>
+            </select>
+            <button class="sys-btn accent-outline" type="submit">ADD</button>
+          </form>
+
+          <!-- Clean Click-to-Expand Daily Quest List -->
+          <div id="daily-quest-list" class="quest-list"></div>
+        </section>
+
+        <!-- BOSS RAIDS WINDOW -->
+        <section class="system-window boss-window" aria-labelledby="boss-quest-heading">
+          <div class="corner-bracket tl"></div>
+          <div class="corner-bracket tr"></div>
+          <div class="corner-bracket bl"></div>
+          <div class="corner-bracket br"></div>
+
+          <div class="window-header compact-header">
+            <div class="alert-title-row">
+              <span class="quest-badge-icon boss">⚔</span>
+              <h2 id="boss-quest-heading" class="window-title boss-title">BOSS</h2>
+            </div>
+            <div class="quest-header-controls">
+              <div class="countdown-box boss-countdown" title="Weekly boss refresh countdown">
+                <span class="countdown-label">WEEKLY</span>
+                <span id="weekly-countdown" class="countdown-timer mono-num">0D 00H</span>
+              </div>
+              <button id="btn-add-boss" class="sys-btn boss-btn" type="button">+ ADD BOSS</button>
+            </div>
+          </div>
+
+          <div id="boss-quest-list" class="boss-list"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- VIEW 2: HUNTER PROFILE (ANIME POWER FIGURE + PROPER RANK + ATTRIBUTES) -->
+    <section id="view-profile" class="hud-view">
+      <div class="profile-layout">
+        <!-- Left: Solid Anime Hunter Power Figure & Proper Rank Showcase -->
+        <div class="system-window profile-figure-window">
+          <div class="corner-bracket tl"></div>
+          <div class="corner-bracket tr"></div>
+          <div class="corner-bracket bl"></div>
+          <div class="corner-bracket br"></div>
+
+          <div class="window-header compact-header">
+            <div class="window-title-group">
+              <span class="sys-prefix">[ HUNTER AVATAR ]</span>
+              <h2 class="window-title">COMBAT FORM &amp; RANK</h2>
+            </div>
+            <div id="profile-power-pill" class="power-rating-pill mono-num">PWR 150</div>
+          </div>
+
+          <!-- Solid Opaque Anime Hunter Character Figure -->
+          <div id="profile-figure-stage" class="profile-figure-stage"></div>
+
+          <div class="profile-rank-showcase">
+            <div id="status-rank-crest" class="rank-crest-container" title="View All 10 Ranks"></div>
+            <div class="profile-rank-details">
+              <div class="hunter-rank-pill-row">
+                <span id="hunter-rank-badge" class="rank-badge">E-RANK</span>
+                <span id="hunter-rank-class" class="rank-class">Normal, Human</span>
+              </div>
+              <div id="hunter-title-display" class="hunter-title">The Weakest Hunter</div>
+              <p id="profile-rank-lore" class="profile-rank-lore"></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Status, Rank Progression & Attributes -->
+        <div class="system-window profile-stats-window">
+          <div class="corner-bracket tl"></div>
+          <div class="corner-bracket tr"></div>
+          <div class="corner-bracket bl"></div>
+          <div class="corner-bracket br"></div>
+
+          <div class="window-header">
+            <div class="window-title-group">
+              <span class="sys-prefix">[ STATUS ]</span>
+              <h2 id="hunter-name-display" class="window-title">SUNG JINWOO</h2>
+            </div>
+            <button id="btn-edit-hunter" class="subtle-action-btn" type="button">CHANGE NAME</button>
+          </div>
+
+          <!-- Level & Rank Progression Bars -->
+          <div class="progression-block">
+            <div class="level-row">
+              <div class="level-badge">
+                <span class="level-label">LEVEL</span>
+                <span id="hunter-level" class="level-number">01</span>
+              </div>
+              <div class="exp-numbers">
+                <span class="exp-total-label">TOTAL EXP</span>
+                <strong id="hunter-total-exp" class="mono-num">0</strong>
+              </div>
+            </div>
+
+            <!-- Rank Progress -->
+            <div class="meter-group">
+              <div class="meter-head">
+                <span id="rank-progress-label" class="meter-title">NEXT RANK: D-RANK (ELITE)</span>
+                <span id="rank-progress-numbers" class="meter-values mono-num">0 / 300 EXP</span>
+              </div>
+              <div class="meter-track rank-track">
+                <div id="rank-progress-fill" class="meter-fill rank-fill" style="width: 0%"></div>
+              </div>
+              <div id="rank-remaining-hint" class="meter-hint">300 EXP remaining to Reawakening</div>
+            </div>
+
+            <!-- Level Progress -->
+            <div class="meter-group">
+              <div class="meter-head">
+                <span class="meter-title">LEVEL EXP</span>
+                <span id="level-progress-numbers" class="meter-values mono-num">0 / 100</span>
+              </div>
+              <div class="meter-track level-track">
+                <div id="level-progress-fill" class="meter-fill level-fill" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <!-- HP & MP Bars -->
+            <div class="vitals-row">
+              <div class="vital-box">
+                <div class="meter-head">
+                  <span class="vital-label hp">HP <small>(DAILY)</small></span>
+                  <span id="hp-value" class="meter-values mono-num">100 / 100</span>
+                </div>
+                <div class="meter-track vital-track">
+                  <div id="hp-fill" class="meter-fill hp-fill" style="width: 100%"></div>
+                </div>
+              </div>
+              <div class="vital-box">
+                <div class="meter-head">
+                  <span class="vital-label mp">MP <small>(FOCUS)</small></span>
+                  <span id="mp-value" class="meter-values mono-num">50 / 50</span>
+                </div>
+                <div class="meter-track vital-track">
+                  <div id="mp-fill" class="meter-fill mp-fill" style="width: 100%"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 5 Core Attributes -->
+          <div class="stats-section">
+            <div class="stats-header">
+              <span class="section-kicker">ATTRIBUTES</span>
+              <span id="stat-points-pill" class="stat-points-pill is-zero">
+                AVAILABLE POINTS: <strong id="available-stat-points" class="mono-num">0</strong>
+              </span>
+            </div>
+            <div id="stats-grid" class="stats-grid"></div>
+          </div>
+
+          <!-- Streak & Daily/Boss Snapshot -->
+          <div class="status-footer-metrics">
+            <div class="mini-metric">
+              <span class="mini-metric-val mono-num" id="metric-streak">0</span>
+              <span class="mini-metric-lbl">DAY STREAK</span>
+            </div>
+            <div class="mini-metric">
+              <span class="mini-metric-val mono-num" id="metric-today-clears">0/0</span>
+              <span class="mini-metric-lbl">TODAY QUESTS</span>
+            </div>
+            <div class="mini-metric">
+              <span class="mini-metric-val mono-num" id="metric-bosses-slain">0</span>
+              <span class="mini-metric-lbl">BOSSES SLAIN</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: RANK HIERARCHY (ALL 10 RANKS) -->
+    <section id="view-ranks" class="hud-view">
+      <div class="system-window full-window">
+        <div class="corner-bracket tl"></div>
+        <div class="corner-bracket tr"></div>
+        <div class="corner-bracket bl"></div>
+        <div class="corner-bracket br"></div>
+
+        <div class="window-header">
+          <div class="window-title-group">
+            <span class="sys-prefix">[ HUNTER ASSOCIATION EVALUATION ]</span>
+            <h2 class="window-title">THE 10 RANKS OF ASCENSION</h2>
+          </div>
+          <div class="rank-summary-chip">
+            <span>CURRENT RANK:</span>
+            <strong id="ranks-view-current">E-RANK (Normal, Human)</strong>
+          </div>
+        </div>
+
+        <div id="rank-ladder-grid" class="rank-ladder-grid"></div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: SHADOW LOG & CONQUERED BOSSES -->
+    <section id="view-log" class="hud-view">
+      <div class="log-grid">
+        <section class="system-window">
+          <div class="corner-bracket tl"></div>
+          <div class="corner-bracket tr"></div>
+          <div class="corner-bracket bl"></div>
+          <div class="corner-bracket br"></div>
+
+          <div class="window-header">
+            <div class="window-title-group">
+              <span class="sys-prefix">[ SHADOW EXTRACTION ]</span>
+              <h2 class="window-title">CONQUERED BOSSES</h2>
+            </div>
+          </div>
+          <div id="shadow-archive-list" class="shadow-archive-list"></div>
+        </section>
+
+        <section class="system-window">
+          <div class="corner-bracket tl"></div>
+          <div class="corner-bracket tr"></div>
+          <div class="corner-bracket bl"></div>
+          <div class="corner-bracket br"></div>
+
+          <div class="window-header">
+            <div class="window-title-group">
+              <span class="sys-prefix">[ 7-DAY TELEMETRY ]</span>
+              <h2 class="window-title">ACTIVITY &amp; SYSTEM LOG</h2>
+            </div>
+          </div>
+          <div id="weekly-activity-chart" class="activity-chart"></div>
+          <div class="log-divider">RECENT SYSTEM MESSAGES</div>
+          <div id="system-history-list" class="system-history-list"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL: CREATE / EDIT QUEST OR BOSS -->
+  <div id="quest-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="quest-modal-title" hidden>
+    <div class="system-window modal-card">
+      <div class="corner-bracket tl"></div>
+      <div class="corner-bracket tr"></div>
+      <div class="corner-bracket bl"></div>
+      <div class="corner-bracket br"></div>
+
+      <div class="window-header">
+        <div class="window-title-group">
+          <span id="quest-modal-kicker" class="sys-prefix">[ QUEST FORGE ]</span>
+          <h3 id="quest-modal-title" class="window-title">CREATE QUEST</h3>
+        </div>
+        <button class="close-modal-btn" data-close-modal="quest-modal" type="button" aria-label="Close">✕</button>
+      </div>
+
+      <form id="quest-modal-form" class="modal-form">
+        <input type="hidden" id="qm-id" />
+        <input type="hidden" id="qm-kind" value="daily" />
+
+        <div class="form-field">
+          <label for="qm-title">NAME</label>
+          <input id="qm-title" class="sys-input" type="text" maxlength="110" required placeholder="e.g., Run 5km or Complete Project" />
+        </div>
+
+        <div class="form-field">
+          <label for="qm-notes">DETAILS <span class="opt-label">(Optional)</span></label>
+          <textarea id="qm-notes" class="sys-input sys-textarea" rows="2" maxlength="320" placeholder="Notes or criteria..."></textarea>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-field">
+            <label for="qm-stat">ATTRIBUTE</label>
+            <select id="qm-stat" class="sys-select">
+              <option value="STR">STR — Strength</option>
+              <option value="INT">INT — Intelligence</option>
+              <option value="AGI">AGI — Agility</option>
+              <option value="VIT">VIT — Vitality</option>
+              <option value="PER">PER — Perception</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="qm-tier">RANK TIER</label>
+            <select id="qm-tier" class="sys-select"></select>
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-field">
+            <label for="qm-exp">EXP REWARD</label>
+            <input id="qm-exp" class="sys-input mono-num" type="number" min="5" max="10000" step="5" required />
+          </div>
+
+          <div class="form-field" id="qm-daily-target-group">
+            <label for="qm-target">TARGET COUNT <span class="opt-label">(1 = single tick)</span></label>
+            <input id="qm-target" class="sys-input mono-num" type="number" min="1" max="1000" value="1" />
+          </div>
+
+          <div class="form-field" id="qm-boss-repeat-group" hidden>
+            <label for="qm-boss-repeat">BOSS REPEAT</label>
+            <select id="qm-boss-repeat" class="sys-select">
+              <option value="weekly">Weekly (Resets Monday)</option>
+              <option value="once">One-Time Boss</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="qm-milestones-group" class="form-field" hidden>
+          <label for="qm-milestones">PHASES <span class="opt-label">(One per line, optional)</span></label>
+          <textarea id="qm-milestones" class="sys-input sys-textarea" rows="4" placeholder="Phase 1&#10;Phase 2&#10;Phase 3"></textarea>
+        </div>
+
+        <div class="modal-actions">
+          <button class="sys-btn ghost" data-close-modal="quest-modal" type="button">CANCEL</button>
+          <button class="sys-btn primary" type="submit">SAVE</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: HUNTER NAME EDIT -->
+  <div id="hunter-modal" class="modal-backdrop" role="dialog" aria-modal="true" hidden>
+    <div class="system-window modal-card compact">
+      <div class="corner-bracket tl"></div>
+      <div class="corner-bracket tr"></div>
+      <div class="corner-bracket bl"></div>
+      <div class="corner-bracket br"></div>
+      <div class="window-header">
+        <div class="window-title-group">
+          <span class="sys-prefix">[ PLAYER REGISTRATION ]</span>
+          <h3 class="window-title">HUNTER CALLSIGN</h3>
+        </div>
+        <button class="close-modal-btn" data-close-modal="hunter-modal" type="button">✕</button>
+      </div>
+      <form id="hunter-modal-form" class="modal-form">
+        <div class="form-field">
+          <label for="hm-name">ENTER HUNTER NAME</label>
+          <input id="hm-name" class="sys-input" type="text" maxlength="32" required />
+        </div>
+        <div class="modal-actions">
+          <button class="sys-btn ghost" data-close-modal="hunter-modal" type="button">CANCEL</button>
+          <button class="sys-btn primary" type="submit">REGISTER</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: SYSTEM CONFIG / DATA VAULT -->
+  <div id="settings-modal" class="modal-backdrop" role="dialog" aria-modal="true" hidden>
+    <div class="system-window modal-card">
+      <div class="corner-bracket tl"></div>
+      <div class="corner-bracket tr"></div>
+      <div class="corner-bracket bl"></div>
+      <div class="corner-bracket br"></div>
+      <div class="window-header">
+        <div class="window-title-group">
+          <span class="sys-prefix">[ SYSTEM CONFIG ]</span>
+          <h3 class="window-title">DATA VAULT &amp; DIAGNOSTICS</h3>
+        </div>
+        <button class="close-modal-btn" data-close-modal="settings-modal" type="button">✕</button>
+      </div>
+
+      <div class="settings-body">
+        <div class="setting-row">
+          <div>
+            <strong>Cloud Sync (Phone &amp; PC)</strong>
+            <p>Link a Hunter Sync ID &amp; Passcode to share one live save across devices.</p>
+          </div>
+          <button id="btn-open-sync-from-settings" class="sys-btn primary" type="button">CLOUD SYNC</button>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <strong>System Sound Synthesizer</strong>
+            <p>Play holographic chimes on task completion, boss strikes, and rank ascension.</p>
+          </div>
+          <button id="settings-sound-btn" class="sys-btn accent-outline" type="button">TOGGLE SFX</button>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <strong>Export Hunter Save (.JSON)</strong>
+            <p>Download a backup of your EXP, Rank, stats, quests, and shadow log.</p>
+          </div>
+          <button id="btn-export-json" class="sys-btn accent-outline" type="button">EXPORT SAVE</button>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <strong>Import Hunter Save (.JSON)</strong>
+            <p>Restore progress from a previously exported System save file.</p>
+          </div>
+          <label class="sys-btn accent-outline file-upload-btn">
+            IMPORT SAVE
+            <input id="input-import-json" type="file" accept="application/json,.json" hidden />
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <strong>Test New-Day Daily Reset</strong>
+            <p>Preview how daily quests automatically reset at midnight while preserving EXP &amp; streak.</p>
+          </div>
+          <button id="btn-simulate-day" class="sys-btn ghost" type="button">TRIGGER NEW DAY</button>
+        </div>
+
+        <div class="setting-row danger">
+          <div>
+            <strong>Reset System Profile</strong>
+            <p>Erase all EXP, rank progress, and custom quests to start fresh as E-Rank.</p>
+          </div>
+          <button id="btn-reset-all" class="sys-btn danger-btn" type="button">FULL RESET</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CLOUD SYNC VAULT (CROSS-DEVICE PHONE + PC) -->
+  <div id="sync-modal" class="modal-backdrop" role="dialog" aria-modal="true" hidden>
+    <div class="system-window modal-card compact">
+      <div class="corner-bracket tl"></div>
+      <div class="corner-bracket tr"></div>
+      <div class="corner-bracket bl"></div>
+      <div class="corner-bracket br"></div>
+      <div class="window-header">
+        <div class="window-title-group">
+          <span class="sys-prefix">[ MULTI-DEVICE VAULT ]</span>
+          <h3 class="window-title">CLOUD SYNC</h3>
+        </div>
+        <button class="close-modal-btn" data-close-modal="sync-modal" type="button" aria-label="Close">✕</button>
+      </div>
+
+      <div id="sync-status-summary" class="sync-summary-box">
+        Mode: Local Storage
+      </div>
+
+      <!-- Signed-In Cloud Panel -->
+      <div id="sync-connected-panel" class="modal-form" hidden>
+        <div class="setting-row">
+          <div>
+            <strong id="sync-connected-id">@hunter</strong>
+            <p id="sync-last-updated">Synced</p>
+          </div>
+          <button id="btn-sync-now" class="sys-btn primary" type="button">SYNC NOW</button>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-sync-logout" class="sys-btn danger-btn" type="button">SIGN OUT DEVICE</button>
+        </div>
+      </div>
+
+      <!-- Sign-In / Register Cloud Form -->
+      <form id="sync-auth-form" class="modal-form">
+        <div class="form-field">
+          <label for="sync-id-input">HUNTER SYNC ID <span class="opt-label">(3-24 chars: letters, numbers, _ -)</span></label>
+          <input id="sync-id-input" class="sys-input" type="text" minlength="3" maxlength="24" pattern="[A-Za-z0-9_-]{3,24}" required placeholder="e.g., jinwoo_01" />
+        </div>
+        <div class="form-field">
+          <label for="sync-passcode-input">PASSCODE <span class="opt-label">(min 4 chars)</span></label>
+          <input id="sync-passcode-input" class="sys-input" type="password" minlength="4" maxlength="128" required placeholder="Secret passcode" />
+        </div>
+        <div id="sync-form-error" class="sync-form-error" hidden></div>
+        <div class="sync-auth-actions">
+          <button id="btn-sync-login" class="sys-btn primary" type="submit">SIGN IN &amp; LOAD</button>
+          <button id="btn-sync-register" class="sys-btn accent-outline" type="button">CREATE &amp; UPLOAD SAVE</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CELEBRATION OVERLAY: FIRE-GLAZED RANK ASCENSION / BOSS SLAIN -->
+  <div id="ascension-overlay" class="ascension-overlay" role="dialog" aria-modal="true" hidden>
+    <div id="ascension-card" class="system-window ascension-card">
+      <div class="corner-bracket tl"></div>
+      <div class="corner-bracket tr"></div>
+      <div class="corner-bracket bl"></div>
+      <div class="corner-bracket br"></div>
+      <div class="fire-glaze-sheen" aria-hidden="true"></div>
+      <div id="ember-burst" class="ember-burst" aria-hidden="true"></div>
+
+      <div id="ascension-kicker" class="ascension-kicker">[ REAWAKENING EVALUATION COMPLETE ]</div>
+      <div id="ascension-visuals" class="ascension-visuals">
+        <div id="ascension-figure" class="ascension-figure"></div>
+        <div id="ascension-crest" class="ascension-crest"></div>
+      </div>
+      <h2 id="ascension-title" class="ascension-title">RANK ASCENSION</h2>
+      <div id="ascension-subtitle" class="ascension-subtitle">D-RANK • ELITE</div>
+      <p id="ascension-lore" class="ascension-lore"></p>
+      <div id="ascension-rewards" class="ascension-rewards"></div>
+      <button id="btn-close-ascension" class="sys-btn primary large" type="button">ACCEPT AUTHORITY</button>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

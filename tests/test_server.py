@@ -1,0 +1,286 @@
+import json
+import re
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from server import create_server, is_existing_system_server
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+WEB_DIR = ROOT_DIR / "web"
+
+
+class TestSystemServer(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp_dir = tempfile.TemporaryDirectory()
+        self.save_path = Path(self.tmp_dir.name) / "hunter_save.json"
+        self.server = create_server(host="127.0.0.1", port=0, save_path=self.save_path)
+        self.port = self.server.server_address[1]
+        self.base_url = f"http://127.0.0.1:{self.port}"
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+        self.tmp_dir.cleanup()
+
+    def test_health_and_static_assets(self) -> None:
+        with urllib.request.urlopen(f"{self.base_url}/api/health") as resp:
+            self.assertEqual(resp.status, 200)
+            data = json.loads(resp.read().decode("utf-8"))
+            self.assertTrue(data["ok"])
+
+        for path, expected_ct in [
+            ("/", "text/html"),
+            ("/styles.css", "text/css"),
+            ("/ranks.js", "application/javascript"),
+            ("/figures.js", "application/javascript"),
+            ("/sound.js", "application/javascript"),
+            ("/app.js", "application/javascript"),
+            ("/sw.js", "application/javascript"),
+            ("/manifest.webmanifest", "application/manifest+json"),
+            ("/assets/icon-192.png", "image/png"),
+            ("/assets/icon-512.png", "image/png"),
+        ]:
+            with urllib.request.urlopen(f"{self.base_url}{path}") as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertIn(expected_ct, resp.headers.get("Content-Type", ""))
+
+        for rank_file in [
+            "E.jpg",
+            "D.jpg",
+            "C.jpg",
+            "B.jpg",
+            "A.jpg",
+            "S.jpg",
+            "MARSHAL.jpg",
+            "GRAND_MARSHAL.jpg",
+            "MONARCH_RULER.jpg",
+            "ABSOLUTE_BEING.jpg",
+        ]:
+            with urllib.request.urlopen(f"{self.base_url}/assets/figures/{rank_file}") as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertIn("image/jpeg", resp.headers.get("Content-Type", ""))
+
+    def test_state_persistence_lifecycle(self) -> None:
+        with urllib.request.urlopen(f"{self.base_url}/api/state") as resp:
+            initial = json.loads(resp.read().decode("utf-8"))
+            self.assertFalse(initial["exists"])
+            self.assertIsNone(initial["state"])
+
+        sample_state = {"hunterName": "SUNG JINWOO", "exp": 350, "streak": 2}
+        req = urllib.request.Request(
+            f"{self.base_url}/api/state",
+            data=json.dumps({"state": sample_state}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req) as resp:
+            self.assertEqual(resp.status, 200)
+
+        with urllib.request.urlopen(f"{self.base_url}/api/state") as resp:
+            loaded = json.loads(resp.read().decode("utf-8"))
+            self.assertTrue(loaded["exists"])
+            self.assertEqual(loaded["state"], sample_state)
+
+        reset_req = urllib.request.Request(
+            f"{self.base_url}/api/reset",
+            data=b"{}",
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(reset_req) as resp:
+            self.assertEqual(resp.status, 200)
+
+        with urllib.request.urlopen(f"{self.base_url}/api/state") as resp:
+            after_reset = json.loads(resp.read().decode("utf-8"))
+            self.assertFalse(after_reset["exists"])
+
+    def test_invalid_payload_returns_400(self) -> None:
+        bad_req = urllib.request.Request(
+            f"{self.base_url}/api/state",
+            data=b"not-json",
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(bad_req)
+        self.assertEqual(ctx.exception.code, 400)
+
+    def test_existing_server_detection(self) -> None:
+        self.assertTrue(is_existing_system_server("127.0.0.1", self.port))
+        self.assertFalse(is_existing_system_server("127.0.0.1", 1))
+
+    def test_dom_ids_and_rank_definitions_integrity(self) -> None:
+        html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+        app_js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+        ranks_js = (WEB_DIR / "ranks.js").read_text(encoding="utf-8")
+
+        html_ids = set(re.findall(r'id="([^"]+)"', html))
+        referenced_ids = set(re.findall(r"document\.getElementById\(['\"]([^'\"]+)['\"]\)", app_js))
+        missing_ids = sorted(referenced_ids - html_ids)
+        self.assertEqual(missing_ids, [], f"DOM IDs missing from index.html: {missing_ids}")
+
+        expected_classifications = [
+            "Normal, Human",
+            "Elite",
+            "Elite +",
+            "Knight",
+            "Elite Knight",
+            "Commander & General",
+            "National Level",
+            "Grand Marshal",
+            "Monarchs & Rulers",
+            "The Absolute Being",
+        ]
+        found_classifications = re.findall(r"classification:\s*'([^']+)'", ranks_js)
+        self.assertEqual(found_classifications, expected_classifications)
+
+    def test_cloud_sync_auth_and_isolation(self) -> None:
+        # 1. Register Hunter A with initial state
+        reg_req = urllib.request.Request(
+            f"{self.base_url}/api/sync/register",
+            data=json.dumps(
+                {
+                    "syncId": "Jinwoo_01",
+                    "passcode": "arise123",
+                    "state": {"hunterName": "JINWOO", "exp": 950},
+                }
+            ).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(reg_req) as resp:
+            reg_data = json.loads(resp.read().decode("utf-8"))
+            self.assertTrue(reg_data["ok"])
+            self.assertEqual(reg_data["syncId"], "jinwoo_01")
+            token_a = reg_data["token"]
+
+        # Duplicate registration -> 409
+        with self.assertRaises(urllib.error.HTTPError) as dup_ctx:
+            urllib.request.urlopen(reg_req)
+        self.assertEqual(dup_ctx.exception.code, 409)
+
+        # Wrong passcode -> 401
+        bad_login = urllib.request.Request(
+            f"{self.base_url}/api/sync/login",
+            data=json.dumps({"syncId": "jinwoo_01", "passcode": "wrong"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with self.assertRaises(urllib.error.HTTPError) as bad_ctx:
+            urllib.request.urlopen(bad_login)
+        self.assertEqual(bad_ctx.exception.code, 401)
+
+        # Second device login -> receives synced state
+        good_login = urllib.request.Request(
+            f"{self.base_url}/api/sync/login",
+            data=json.dumps({"syncId": "jinwoo_01", "passcode": "arise123"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(good_login) as resp:
+            login_data = json.loads(resp.read().decode("utf-8"))
+            self.assertTrue(login_data["ok"])
+            self.assertEqual(login_data["state"]["exp"], 950)
+            token_phone = login_data["token"]
+
+        # Update from phone token, read from PC token
+        post_phone = urllib.request.Request(
+            f"{self.base_url}/api/state",
+            data=json.dumps({"state": {"hunterName": "JINWOO", "exp": 2100}}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "X-Sync-Token": token_phone},
+            method="POST",
+        )
+        with urllib.request.urlopen(post_phone) as resp:
+            self.assertEqual(resp.status, 200)
+
+        get_pc = urllib.request.Request(
+            f"{self.base_url}/api/state",
+            headers={"X-Sync-Token": token_a},
+            method="GET",
+        )
+        with urllib.request.urlopen(get_pc) as resp:
+            pc_data = json.loads(resp.read().decode("utf-8"))
+            self.assertEqual(pc_data["state"]["exp"], 2100)
+
+        # Logout revokes token_phone
+        logout_req = urllib.request.Request(
+            f"{self.base_url}/api/sync/logout",
+            data=b"{}",
+            headers={"Content-Type": "application/json", "X-Sync-Token": token_phone},
+            method="POST",
+        )
+        with urllib.request.urlopen(logout_req) as resp:
+            self.assertEqual(resp.status, 200)
+
+        with self.assertRaises(urllib.error.HTTPError) as revoked_ctx:
+            urllib.request.urlopen(
+                urllib.request.Request(
+                    f"{self.base_url}/api/state",
+                    headers={"X-Sync-Token": token_phone},
+                    method="GET",
+                )
+            )
+        self.assertEqual(revoked_ctx.exception.code, 401)
+
+    def test_cloud_mode_blocks_unauthenticated_state_access(self) -> None:
+        tmp_dir = tempfile.TemporaryDirectory()
+        try:
+            save_path = Path(tmp_dir.name) / "cloud_save.json"
+            cloud_srv = create_server(host="127.0.0.1", port=0, save_path=save_path, cloud_mode=True)
+            port = cloud_srv.server_address[1]
+            t = threading.Thread(target=cloud_srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state") as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                    self.assertTrue(data.get("requiresSyncAuth"))
+                    self.assertFalse(data["exists"])
+
+                unauth_post = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/state",
+                    data=json.dumps({"state": {"exp": 999}}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(unauth_post)
+                self.assertEqual(ctx.exception.code, 401)
+            finally:
+                cloud_srv.shutdown()
+                cloud_srv.server_close()
+                t.join(timeout=2)
+        finally:
+            tmp_dir.cleanup()
+
+    def test_legacy_json_migration_into_sqlite(self) -> None:
+        tmp_dir = tempfile.TemporaryDirectory()
+        try:
+            legacy_json = Path(tmp_dir.name) / "hunter_save.json"
+            legacy_json.write_text(json.dumps({"hunterName": "LEGACY", "exp": 420}), encoding="utf-8")
+            srv = create_server(host="127.0.0.1", port=0, save_path=legacy_json)
+            port = srv.server_address[1]
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state") as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                    self.assertTrue(data["exists"])
+                    self.assertEqual(data["state"]["hunterName"], "LEGACY")
+                    self.assertEqual(data["state"]["exp"], 420)
+            finally:
+                srv.shutdown()
+                srv.server_close()
+                t.join(timeout=2)
+        finally:
+            tmp_dir.cleanup()
+
+
+if __name__ == "__main__":
+    unittest.main()

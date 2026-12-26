@@ -72,6 +72,7 @@ function createStarterState(now = new Date()) {
   return {
     version: 1,
     hunterName: 'SUNG JINWOO',
+    customAvatar: null,
     exp: 0,
     highestLevelReached: 1,
     highestRankIndexReached: 0,
@@ -89,97 +90,8 @@ function createStarterState(now = new Date()) {
     lastWeekKey: week,
     dailyBonusAwardedDate: null,
     soundEnabled: true,
-    dailyQuests: [
-      {
-        id: uid('daily'),
-        title: 'Physical Conditioning: 30m Workout',
-        notes: 'Push-ups, running, or strength session.',
-        stat: 'STR',
-        tier: 'D',
-        exp: DAILY_TIERS.D.exp,
-        targetCount: 1,
-        progressToday: 0,
-        completedToday: false,
-        expAwardedToday: 0,
-        totalCompletions: 0,
-      },
-      {
-        id: uid('daily'),
-        title: 'Deep Focus Study (60 mins)',
-        notes: 'Uninterrupted deep work on your highest priority.',
-        stat: 'INT',
-        tier: 'C',
-        exp: DAILY_TIERS.C.exp,
-        targetCount: 1,
-        progressToday: 0,
-        completedToday: false,
-        expAwardedToday: 0,
-        totalCompletions: 0,
-      },
-      {
-        id: uid('daily'),
-        title: 'Hydration Protocol: 3L Water',
-        notes: 'Tap +1 for each liter completed today.',
-        stat: 'VIT',
-        tier: 'E',
-        exp: DAILY_TIERS.E.exp,
-        targetCount: 3,
-        progressToday: 0,
-        completedToday: false,
-        expAwardedToday: 0,
-        totalCompletions: 0,
-      },
-      {
-        id: uid('daily'),
-        title: 'Read 15 Pages',
-        notes: 'Expand perception and daily knowledge.',
-        stat: 'PER',
-        tier: 'E',
-        exp: DAILY_TIERS.E.exp,
-        targetCount: 1,
-        progressToday: 0,
-        completedToday: false,
-        expAwardedToday: 0,
-        totalCompletions: 0,
-      },
-    ],
-    bossQuests: [
-      {
-        id: uid('boss'),
-        title: 'IGRIS RAID: Complete Weekly Project Milestone',
-        notes: 'Break down your major weekly goal and conquer all phases.',
-        stat: 'INT',
-        tier: 'A',
-        exp: BOSS_TIERS.A.exp,
-        repeatWeekly: true,
-        completed: false,
-        expAwarded: 0,
-        totalSlays: 0,
-        milestones: [
-          { id: uid('ms'), title: 'Define scope & battle plan', done: false },
-          { id: uid('ms'), title: 'Complete core deep-work execution', done: false },
-          { id: uid('ms'), title: 'Final review & finish milestone', done: false },
-        ],
-      },
-      {
-        id: uid('boss'),
-        title: 'CERBERUS TRIAL: 4x Weekly Training Sessions',
-        notes: 'Stay consistent across the week to slay the Gatekeeper.',
-        stat: 'STR',
-        tier: 'B',
-        exp: BOSS_TIERS.B.exp,
-        repeatWeekly: true,
-        completed: false,
-        expAwarded: 0,
-        totalSlays: 0,
-        milestones: [
-          { id: uid('ms'), title: 'Training Session 1', done: false },
-          { id: uid('ms'), title: 'Training Session 2', done: false },
-          { id: uid('ms'), title: 'Training Session 3', done: false },
-          { id: uid('ms'), title: 'Training Session 4', done: false },
-        ],
-      },
-    ],
+    dailyQuests: [],
+    bossQuests: [],
     shadowArchive: [],
     dailyActivity: {
       [today]: { quests: 0, exp: 0 },
@@ -189,7 +101,7 @@ function createStarterState(now = new Date()) {
         id: uid('log'),
         kind: 'system',
         time: `${today} ${formatTimeHHMM(now)}`,
-        message: 'You have acquired the qualifications to be a Player. Welcome to THE SYSTEM.',
+        message: 'Welcome to THE SYSTEM. Add your first Daily Quest or Boss to begin.',
       },
     ],
   };
@@ -205,6 +117,7 @@ class SoloLevelingApp {
     this.deferredInstallPrompt = null;
     this.activeView = 'dashboard';
     this.expandedIds = new Set();
+    this.leaderboardEntries = [];
     this.saveTimer = null;
     this.fireGlazeTimer = null;
     this.emberSurgeUntil = 0;
@@ -252,11 +165,13 @@ class SoloLevelingApp {
     systemAudio.setEnabled(this.state.soundEnabled);
     this.bindEvents();
     this.initParticles();
+    this.initLeaderboardWindow();
     this.renderAll();
+    this.fetchLeaderboard();
     this.startClockLoop();
     this.startAutoCloudSyncLoop();
     if (this.cloudMode && !this.syncSession) {
-      this.showToast('CLOUD MODE', 'Click SYNC in the top bar to link Phone & PC.', 'gold');
+      this.showToast('CLOUD MODE', 'Open the ☰ menu -> CLOUD SYNC to link your Hunter ID.', 'gold');
     } else {
       this.showToast('SYSTEM INITIALIZED', `Welcome back, ${this.state.hunterName}.`);
     }
@@ -331,18 +246,24 @@ class SoloLevelingApp {
   }
 
   updateSyncBadge(syncedToServer) {
-    const badge = document.getElementById('sync-badge');
     const label = document.getElementById('sync-label');
-    if (!badge || !label) return;
-    badge.classList.remove('is-local', 'is-cloud');
-    if (this.syncSession && syncedToServer) {
-      badge.classList.add('is-cloud');
-      label.textContent = `CLOUD: @${this.syncSession.syncId}`;
-    } else if (syncedToServer && !this.cloudMode) {
-      label.textContent = 'DISK SYNCED';
-    } else {
-      badge.classList.add('is-local');
-      label.textContent = this.cloudMode ? 'SYNC SIGN-IN' : 'BROWSER LOCAL';
+    const dot = document.getElementById('menu-sync-dot');
+    if (label) {
+      label.classList.remove('is-local', 'is-cloud');
+      if (this.syncSession && syncedToServer) {
+        label.classList.add('is-cloud');
+        label.textContent = `@${this.syncSession.syncId}`;
+      } else if (syncedToServer && !this.cloudMode) {
+        label.textContent = 'DISK SYNCED';
+      } else {
+        label.classList.add('is-local');
+        label.textContent = this.cloudMode ? 'SIGN IN' : 'LOCAL';
+      }
+    }
+    if (dot) {
+      dot.classList.remove('is-synced', 'is-cloud');
+      if (this.syncSession && syncedToServer) dot.classList.add('is-cloud');
+      else if (syncedToServer && !this.cloudMode) dot.classList.add('is-synced');
     }
     this.renderSyncModalState();
   }
@@ -389,6 +310,7 @@ class SoloLevelingApp {
         if (data.updatedAt) this.lastServerUpdatedAt = data.updatedAt;
         this.serverAvailable = true;
         this.updateSyncBadge(true);
+        this.fetchLeaderboard();
       }
     } catch {
       this.serverAvailable = false;
@@ -442,8 +364,73 @@ class SoloLevelingApp {
     setInterval(() => {
       if (document.visibilityState === 'visible') {
         this.refreshFromServerIfNewer();
+        this.fetchLeaderboard();
       }
     }, 25000);
+  }
+
+  async fetchLeaderboard() {
+    try {
+      const res = await fetch('/api/leaderboard', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.ok && Array.isArray(data.entries)) {
+        this.leaderboardEntries = data.entries;
+        this.renderLeaderboard();
+      }
+    } catch {
+      // ignore transient network errors
+    }
+  }
+
+  initLeaderboardWindow() {
+    const widget = document.getElementById('leaderboard-widget');
+    if (!widget) return;
+    if (window.innerWidth < 1100) {
+      widget.classList.add('is-minimized');
+      const btn = document.getElementById('btn-lb-toggle');
+      if (btn) btn.textContent = '+';
+    }
+  }
+
+  renderLeaderboard() {
+    const listEl = document.getElementById('leaderboard-list');
+    const countEl = document.getElementById('lb-count');
+    if (!listEl || !countEl) return;
+
+    const entries = this.leaderboardEntries || [];
+    countEl.textContent = String(entries.length);
+
+    if (entries.length === 0) {
+      listEl.innerHTML = `<div class="lb-empty">No cloud hunters yet. Create a Cloud Sync ID to join the rankings!</div>`;
+      return;
+    }
+
+    const myId = this.syncSession?.syncId || (this.cloudMode ? null : 'local');
+    listEl.innerHTML = entries
+      .map((entry, idx) => {
+        const pos = idx + 1;
+        const rank = getRankForExp(entry.exp);
+        const lvl = getLevelInfo(entry.exp).level;
+        const isMe = myId && entry.syncId === myId;
+        const topClass = pos === 1 ? 'top-1' : pos === 2 ? 'top-2' : pos === 3 ? 'top-3' : '';
+        const avatarHtml = entry.avatar
+          ? `<img src="${escapeHtml(entry.avatar)}" alt="${escapeHtml(entry.hunterName)}" />`
+          : renderAnimeHunterFigure(rank, { mode: 'avatar' });
+
+        return `
+          <div class="lb-row ${isMe ? 'is-me' : ''}">
+            <span class="lb-pos ${topClass}">#${pos}</span>
+            <div class="lb-avatar">${avatarHtml}</div>
+            <div class="lb-info">
+              <div class="lb-name">${escapeHtml(entry.hunterName)}${isMe ? ' (YOU)' : ''}</div>
+              <div class="lb-rank-sub">${escapeHtml(rank.shortLabel)} • ${escapeHtml(rank.classification)} • LV.${lvl}</div>
+            </div>
+            <div class="lb-exp">${Number(entry.exp || 0).toLocaleString()}<br><span style="opacity:0.7;font-size:0.56rem">EXP</span></div>
+          </div>
+        `;
+      })
+      .join('');
   }
 
   openSyncModal() {
@@ -502,6 +489,7 @@ class SoloLevelingApp {
       this.lastServerUpdatedAt = data.updatedAt || null;
       passInput.value = '';
       this.updateSyncBadge(true);
+      this.fetchLeaderboard();
       document.getElementById('sync-modal').hidden = true;
       systemAudio.playQuestComplete();
       this.showToast('CLOUD PROFILE CREATED', `Uploaded save as @${data.syncId}. Use this ID + passcode on your phone!`, 'gold');
@@ -538,11 +526,14 @@ class SoloLevelingApp {
         this.state = this.normalizeState(data.state);
         this.reconcileCycles(new Date(), { silent: true });
       } else {
+        this.state = createStarterState(new Date());
         await this.persistNow();
       }
+      this.expandedIds.clear();
       passInput.value = '';
       this.updateSyncBadge(true);
       this.renderAll();
+      this.fetchLeaderboard();
       document.getElementById('sync-modal').hidden = true;
       systemAudio.playQuestComplete();
       this.showToast('CLOUD SYNCED', `Loaded Hunter save for @${data.syncId}.`, 'gold');
@@ -562,9 +553,18 @@ class SoloLevelingApp {
     }
     this._saveSyncSession(null);
     this.lastServerUpdatedAt = null;
+    try {
+      localStorage.removeItem(LOCAL_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    this.expandedIds.clear();
+    this.state = createStarterState(new Date());
     this.updateSyncBadge(this.serverAvailable && !this.cloudMode);
     this.renderSyncModalState();
-    this.showToast('DISCONNECTED', 'Device disconnected from Cloud Sync.');
+    this.renderAll();
+    this.fetchLeaderboard();
+    this.showToast('DISCONNECTED', 'Signed out cleanly. Local session reset.');
   }
 
   switchView(targetView) {
@@ -1086,7 +1086,11 @@ class SoloLevelingApp {
     const rank = rankProg.current;
     const levelInfo = getLevelInfo(this.state.exp);
 
-    document.getElementById('topbar-avatar-frame').innerHTML = renderAnimeHunterFigure(rank, { mode: 'avatar' });
+    const avatarHtml = this.state.customAvatar
+      ? `<img src="${escapeHtml(this.state.customAvatar)}" alt="${escapeHtml(this.state.hunterName)}" />`
+      : renderAnimeHunterFigure(rank, { mode: 'avatar' });
+
+    document.getElementById('topbar-avatar-frame').innerHTML = avatarHtml;
     document.getElementById('topbar-hunter-name').textContent = this.state.hunterName;
     document.getElementById('topbar-level-pill').textContent = `LV.${String(levelInfo.level).padStart(2, '0')}`;
     document.getElementById('topbar-rank-badge').textContent = rank.shortLabel;
@@ -1103,6 +1107,18 @@ class SoloLevelingApp {
 
     // Solid Anime Hunter Figure showing visual power
     document.getElementById('profile-figure-stage').innerHTML = renderAnimeHunterFigure(rank, { mode: 'full' });
+
+    // Custom uploaded avatar preview bar
+    const previewEl = document.getElementById('profile-custom-preview');
+    const clearAvatarBtn = document.getElementById('btn-clear-avatar');
+    if (previewEl) {
+      previewEl.innerHTML = this.state.customAvatar
+        ? `<img src="${escapeHtml(this.state.customAvatar)}" alt="Uploaded Profile" />`
+        : renderAnimeHunterFigure(rank, { mode: 'avatar' });
+    }
+    if (clearAvatarBtn) {
+      clearAvatarBtn.hidden = !this.state.customAvatar;
+    }
 
     const statSum = Object.values(this.state.stats).reduce((acc, v) => acc + Number(v || 0), 0);
     const combatPower = Math.round(statSum * 3 + levelInfo.level * 25 + rank.index * 240);
@@ -1196,12 +1212,15 @@ class SoloLevelingApp {
     bonusBanner.classList.toggle('is-claimed', bonusClaimed);
     document.getElementById('daily-bonus-ratio').textContent = `${done} / ${total}`;
     document.getElementById('daily-bonus-fill').style.width = `${pct.toFixed(1)}%`;
-    document.getElementById('daily-bonus-status').textContent = bonusClaimed
-      ? `ALL CLEARED! +${DAILY_CLEAR_BONUS_EXP} Bonus EXP claimed`
-      : `Clear all for +${DAILY_CLEAR_BONUS_EXP} Bonus EXP`;
+    document.getElementById('daily-bonus-status').textContent =
+      total === 0
+        ? `Add daily quests to start earning EXP (+${DAILY_CLEAR_BONUS_EXP} Bonus when all cleared)`
+        : bonusClaimed
+          ? `ALL CLEARED! +${DAILY_CLEAR_BONUS_EXP} Bonus EXP claimed`
+          : `Clear all for +${DAILY_CLEAR_BONUS_EXP} Bonus EXP`;
 
     if (total === 0) {
-      listEl.innerHTML = `<div class="empty-state-box">No Daily Quests yet. Add your first daily quest above.</div>`;
+      listEl.innerHTML = `<div class="empty-state-box">No daily tasks yet. Write your first daily task in the blue bar above.</div>`;
       return;
     }
 
@@ -1272,7 +1291,7 @@ class SoloLevelingApp {
   renderBossQuests() {
     const listEl = document.getElementById('boss-quest-list');
     if (this.state.bossQuests.length === 0) {
-      listEl.innerHTML = `<div class="empty-state-box">No active Bosses. Click <strong>+ ADD BOSS</strong> to create one.</div>`;
+      listEl.innerHTML = `<div class="empty-state-box">No boss tasks yet. Add a weekly or big boss goal above.</div>`;
       return;
     }
 
@@ -1657,19 +1676,78 @@ class SoloLevelingApp {
     }
   }
 
+  async compressAvatarFile(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Failed to read file'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Invalid image file'));
+        img.onload = () => {
+          const size = 160;
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return reject(new Error('Canvas unavailable'));
+          const minSide = Math.min(img.width, img.height);
+          const sx = (img.width - minSide) / 2;
+          const sy = (img.height - minSide) / 2;
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+          resolve(canvas.toDataURL('image/jpeg', 0.82));
+        };
+        img.src = String(reader.result || '');
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
   // =========================================================================
   // EVENT BINDING & LIVE CLOCKS
   // =========================================================================
 
   bindEvents() {
+    const menuBtn = document.getElementById('btn-menu-toggle');
+    const menuDrawer = document.getElementById('system-menu-drawer');
+    const closeMenu = () => {
+      if (menuDrawer) menuDrawer.hidden = true;
+      if (menuBtn) menuBtn.setAttribute('aria-expanded', 'false');
+    };
+
+    // Three-line Hamburger Menu
+    menuBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = menuDrawer.hidden;
+      menuDrawer.hidden = !willOpen;
+      menuBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      systemAudio.playTick();
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!menuDrawer.hidden && !menuDrawer.contains(e.target) && !menuBtn.contains(e.target)) {
+        closeMenu();
+      }
+    });
+
+    document.querySelectorAll('[data-menu-view]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.switchView(btn.dataset.menuView);
+        closeMenu();
+      });
+    });
+
     // Top-left Profile Card -> Opens Profile View
     document.getElementById('topbar-profile-btn').addEventListener('click', () => {
+      closeMenu();
       this.switchView('profile');
     });
 
-    // Top Navigation Tabs
+    // Top Center QUESTS Tab
     document.querySelectorAll('.nav-tab').forEach((btn) => {
-      btn.addEventListener('click', () => this.switchView(btn.dataset.view));
+      btn.addEventListener('click', () => {
+        closeMenu();
+        this.switchView(btn.dataset.view);
+      });
     });
 
     // Click Rank Crest in Profile -> Jump to Ranks Hierarchy
@@ -1707,6 +1785,74 @@ class SoloLevelingApp {
       this.renderAll();
     });
 
+    // Quick Add Boss Form
+    document.getElementById('quick-boss-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('quick-boss-title');
+      const title = input.value.trim();
+      if (!title) return;
+      const stat = document.getElementById('quick-boss-stat').value;
+      const tier = document.getElementById('quick-boss-tier').value;
+      const exp = (BOSS_TIERS[tier] || BOSS_TIERS.B).exp;
+
+      this.state.bossQuests.push({
+        id: uid('boss'),
+        title,
+        notes: '',
+        stat,
+        tier,
+        exp,
+        repeatWeekly: true,
+        completed: false,
+        expAwarded: 0,
+        totalSlays: 0,
+        milestones: [],
+      });
+      input.value = '';
+      systemAudio.playTick();
+      this.showToast('BOSS ADDED', `${title} (+${exp} EXP)`, 'boss');
+      this.schedulePersist();
+      this.renderAll();
+    });
+
+    // Profile Picture Upload & Clear
+    document.getElementById('input-avatar-upload').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const dataUrl = await this.compressAvatarFile(file);
+        this.state.customAvatar = dataUrl;
+        systemAudio.playQuestComplete();
+        this.schedulePersist();
+        this.renderAll();
+        this.showToast('AVATAR UPDATED', 'Profile picture updated and synced.');
+      } catch {
+        this.showToast('UPLOAD FAILED', 'Please choose a valid PNG, JPG, or WEBP image.', 'boss');
+      }
+      e.target.value = '';
+    });
+
+    document.getElementById('btn-clear-avatar').addEventListener('click', () => {
+      this.state.customAvatar = null;
+      systemAudio.playTick();
+      this.schedulePersist();
+      this.renderAll();
+      this.showToast('AVATAR RESET', 'Switched back to Solo Leveling Rank Figure.');
+    });
+
+    // Floating Leaderboard Controls
+    document.getElementById('btn-lb-refresh').addEventListener('click', () => {
+      systemAudio.playTick();
+      this.fetchLeaderboard();
+    });
+    document.getElementById('btn-lb-toggle').addEventListener('click', () => {
+      const widget = document.getElementById('leaderboard-widget');
+      const toggleBtn = document.getElementById('btn-lb-toggle');
+      const minimized = widget.classList.toggle('is-minimized');
+      toggleBtn.textContent = minimized ? '+' : '—';
+      systemAudio.playTick();
+    });
+
     // Modal Openers
     document.getElementById('btn-add-daily').addEventListener('click', () => this.openQuestModal('daily'));
     document.getElementById('btn-add-boss').addEventListener('click', () => this.openQuestModal('boss'));
@@ -1740,8 +1886,11 @@ class SoloLevelingApp {
       document.getElementById('hunter-modal').hidden = true;
     });
 
-    // Settings / Vault & Cloud Sync Modals
-    document.getElementById('sync-badge').addEventListener('click', () => this.openSyncModal());
+    // Menu Actions -> Sync, Settings, Sound, Install
+    document.getElementById('menu-sync-btn').addEventListener('click', () => {
+      closeMenu();
+      this.openSyncModal();
+    });
     document.getElementById('btn-open-sync-from-settings').addEventListener('click', () => {
       document.getElementById('settings-modal').hidden = true;
       this.openSyncModal();
@@ -1754,6 +1903,7 @@ class SoloLevelingApp {
     document.getElementById('btn-sync-logout').addEventListener('click', () => this.handleSyncLogout());
 
     document.getElementById('btn-install-app').addEventListener('click', async () => {
+      closeMenu();
       if (!this.deferredInstallPrompt) return;
       this.deferredInstallPrompt.prompt();
       await this.deferredInstallPrompt.userChoice;
@@ -1762,6 +1912,7 @@ class SoloLevelingApp {
     });
 
     document.getElementById('btn-open-settings').addEventListener('click', () => {
+      closeMenu();
       document.getElementById('settings-modal').hidden = false;
     });
     const toggleSound = () => {

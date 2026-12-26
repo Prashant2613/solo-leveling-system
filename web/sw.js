@@ -1,4 +1,4 @@
-const CACHE_NAME = 'solo-system-shell-v2';
+const CACHE_NAME = 'solo-system-shell-v3';
 const SHELL_ASSETS = [
   '/',
   '/index.html',

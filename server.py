@@ -1,6 +1,6 @@
 """
 Solo Leveling System — Local & Cloud Sync Server
-Pure Python 3 standard library HTTP server + SQLite persistence + Cloud Sync auth.
+Pure Python 3 standard library HTTP server + SQLite persistence + hardened Cloud Sync + Leaderboard.
 """
 
 from __future__ import annotations
@@ -17,11 +17,12 @@ import secrets
 import socketserver
 import sqlite3
 import threading
+import time
 import urllib.error
 import urllib.request
 import webbrowser
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -32,13 +33,24 @@ SAVE_FILE = DEFAULT_DATA_DIR / "hunter_save.json"
 DB_FILE = DEFAULT_DATA_DIR / "system.db"
 
 SYNC_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{3,24}$")
+DATA_IMAGE_RE = re.compile(r"^data:image/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$")
+MAX_AVATAR_LEN = 220_000  # ~160KB base64 cap
+SESSION_TTL_DAYS = 30
 LOCAL_PROFILE_ID = "__local__"
 
 DB_LOCK = threading.Lock()
 
 
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
 def utc_now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return utc_now().isoformat()
+
+
+def hash_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
 
 
 def hash_passcode(passcode: str, salt_hex: str | None = None) -> tuple[str, str]:
@@ -52,8 +64,48 @@ def verify_passcode(passcode: str, salt_hex: str, expected_hash_hex: str) -> boo
     return hmac.compare_digest(computed, expected_hash_hex)
 
 
+def sanitize_state(state: dict[str, Any]) -> dict[str, Any]:
+    """Validate and sanitize avatar payloads & core fields before persistence."""
+    cleaned = dict(state)
+    avatar = cleaned.get("customAvatar")
+    if avatar is not None:
+        if not isinstance(avatar, str) or len(avatar) > MAX_AVATAR_LEN or not DATA_IMAGE_RE.match(avatar):
+            cleaned["customAvatar"] = None
+    return cleaned
+
+
+class LoginRateLimiter:
+    """In-memory sliding-window brute-force guard for passcode login attempts."""
+
+    def __init__(self, max_failures: int = 8, window_seconds: int = 300) -> None:
+        self.max_failures = max_failures
+        self.window_seconds = window_seconds
+        self._failures: dict[str, list[float]] = {}
+        self._lock = threading.Lock()
+
+    def is_blocked(self, key: str) -> bool:
+        now = time.monotonic()
+        cutoff = now - self.window_seconds
+        with self._lock:
+            attempts = [t for t in self._failures.get(key, []) if t > cutoff]
+            self._failures[key] = attempts
+            return len(attempts) >= self.max_failures
+
+    def record_failure(self, key: str) -> None:
+        now = time.monotonic()
+        cutoff = now - self.window_seconds
+        with self._lock:
+            attempts = [t for t in self._failures.get(key, []) if t > cutoff]
+            attempts.append(now)
+            self._failures[key] = attempts
+
+    def clear(self, key: str) -> None:
+        with self._lock:
+            self._failures.pop(key, None)
+
+
 class SystemStore:
-    """Thread-safe SQLite store with automatic migration from legacy hunter_save.json."""
+    """Thread-safe SQLite store with hashed tokens, strict profile isolation, and public leaderboard."""
 
     def __init__(self, db_path: Path, legacy_json_path: Path | None = None) -> None:
         self.db_path = db_path
@@ -95,7 +147,6 @@ class SystemStore:
                 )
                 """
             )
-            conn.commit()
 
     def _migrate_legacy_json(self) -> None:
         if not self.legacy_json_path or not self.legacy_json_path.exists():
@@ -115,9 +166,12 @@ class SystemStore:
                         INSERT INTO profiles (sync_id, passcode_salt, passcode_hash, state_json, updated_at)
                         VALUES (?, '', '', ?, ?)
                         """,
-                        (LOCAL_PROFILE_ID, json.dumps(parsed, ensure_ascii=False), utc_now_iso()),
+                        (
+                            LOCAL_PROFILE_ID,
+                            json.dumps(sanitize_state(parsed), ensure_ascii=False),
+                            utc_now_iso(),
+                        ),
                     )
-                    conn.commit()
             except (OSError, json.JSONDecodeError):
                 pass
 
@@ -139,7 +193,8 @@ class SystemStore:
 
     def save_state(self, sync_id: str, state: dict[str, Any]) -> str:
         now = utc_now_iso()
-        serialized = json.dumps(state, ensure_ascii=False)
+        clean_state = sanitize_state(state)
+        serialized = json.dumps(clean_state, ensure_ascii=False)
         with DB_LOCK, self._connect() as conn:
             existing = conn.execute(
                 "SELECT sync_id FROM profiles WHERE sync_id = ?",
@@ -158,14 +213,12 @@ class SystemStore:
                     "UPDATE profiles SET state_json = ?, updated_at = ? WHERE sync_id = ?",
                     (serialized, now, sync_id),
                 )
-            conn.commit()
 
-        # Mirror local solo profile to hunter_save.json as well for easy backup visibility
         if sync_id == LOCAL_PROFILE_ID and self.legacy_json_path is not None:
             try:
                 self.legacy_json_path.parent.mkdir(parents=True, exist_ok=True)
                 tmp = self.legacy_json_path.with_suffix(".json.tmp")
-                tmp.write_text(json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8")
+                tmp.write_text(json.dumps(clean_state, indent=2, ensure_ascii=False), encoding="utf-8")
                 os.replace(tmp, self.legacy_json_path)
             except OSError:
                 pass
@@ -174,7 +227,6 @@ class SystemStore:
     def reset_local(self) -> None:
         with DB_LOCK, self._connect() as conn:
             conn.execute("DELETE FROM profiles WHERE sync_id = ?", (LOCAL_PROFILE_ID,))
-            conn.commit()
         if self.legacy_json_path and self.legacy_json_path.exists():
             try:
                 self.legacy_json_path.unlink()
@@ -192,8 +244,13 @@ class SystemStore:
 
         salt_hex, hash_hex = hash_passcode(passcode)
         now = utc_now_iso()
-        token = secrets.token_urlsafe(32)
-        state_json = json.dumps(initial_state, ensure_ascii=False) if isinstance(initial_state, dict) else None
+        raw_token = secrets.token_urlsafe(32)
+        token_digest = hash_token(raw_token)
+        state_json = (
+            json.dumps(sanitize_state(initial_state), ensure_ascii=False)
+            if isinstance(initial_state, dict)
+            else None
+        )
 
         with DB_LOCK, self._connect() as conn:
             exists = conn.execute(
@@ -210,10 +267,9 @@ class SystemStore:
             )
             conn.execute(
                 "INSERT INTO sessions (token, sync_id, created_at) VALUES (?, ?, ?)",
-                (token, norm_id, now),
+                (token_digest, norm_id, now),
             )
-            conn.commit()
-        return True, norm_id, token, now
+        return True, norm_id, raw_token, now
 
     def login_sync_profile(
         self, sync_id: str, passcode: str
@@ -229,12 +285,12 @@ class SystemStore:
             if not verify_passcode(passcode, row["passcode_salt"], row["passcode_hash"]):
                 return False, "Invalid Sync ID or Passcode.", None, None, None
 
-            token = secrets.token_urlsafe(32)
+            raw_token = secrets.token_urlsafe(32)
+            token_digest = hash_token(raw_token)
             conn.execute(
                 "INSERT INTO sessions (token, sync_id, created_at) VALUES (?, ?, ?)",
-                (token, norm_id, utc_now_iso()),
+                (token_digest, norm_id, utc_now_iso()),
             )
-            conn.commit()
 
             parsed_state = None
             if row["state_json"]:
@@ -244,30 +300,86 @@ class SystemStore:
                         parsed_state = parsed
                 except json.JSONDecodeError:
                     parsed_state = None
-            return True, norm_id, token, parsed_state, row["updated_at"]
+            return True, norm_id, raw_token, parsed_state, row["updated_at"]
 
-    def resolve_token(self, token: str | None) -> str | None:
-        if not token:
+    def resolve_token(self, raw_token: str | None) -> str | None:
+        if not raw_token:
             return None
+        token_digest = hash_token(raw_token)
+        cutoff = (utc_now() - timedelta(days=SESSION_TTL_DAYS)).isoformat()
         with DB_LOCK, self._connect() as conn:
             row = conn.execute(
-                "SELECT sync_id FROM sessions WHERE token = ?",
-                (token,),
+                "SELECT sync_id, created_at FROM sessions WHERE token = ?",
+                (token_digest,),
             ).fetchone()
-            return row["sync_id"] if row is not None else None
+            if row is None:
+                return None
+            if row["created_at"] < cutoff:
+                conn.execute("DELETE FROM sessions WHERE token = ?", (token_digest,))
+                return None
+            return row["sync_id"]
 
-    def revoke_token(self, token: str | None) -> None:
-        if not token:
+    def revoke_token(self, raw_token: str | None) -> None:
+        if not raw_token:
             return
+        token_digest = hash_token(raw_token)
         with DB_LOCK, self._connect() as conn:
-            conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
-            conn.commit()
+            conn.execute("DELETE FROM sessions WHERE token = ?", (token_digest,))
+
+    def get_leaderboard(self, *, include_local: bool = False, limit: int = 50) -> list[dict[str, Any]]:
+        """Return ONLY public sanitized hunter rankings (never passcodes, tokens, or tasks)."""
+        with DB_LOCK, self._connect() as conn:
+            if include_local:
+                rows = conn.execute(
+                    "SELECT sync_id, state_json, updated_at FROM profiles"
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT sync_id, state_json, updated_at FROM profiles WHERE sync_id != ?",
+                    (LOCAL_PROFILE_ID,),
+                ).fetchall()
+
+        entries: list[dict[str, Any]] = []
+        for row in rows:
+            raw_id = row["sync_id"]
+            public_id = "local" if raw_id == LOCAL_PROFILE_ID else raw_id
+            state: dict[str, Any] = {}
+            if row["state_json"]:
+                try:
+                    parsed = json.loads(row["state_json"])
+                    if isinstance(parsed, dict):
+                        state = parsed
+                except json.JSONDecodeError:
+                    state = {}
+
+            exp = max(0, int(state.get("exp") or 0))
+            hunter_name = str(state.get("hunterName") or public_id.upper())[:32]
+            avatar = state.get("customAvatar")
+            if not isinstance(avatar, str) or len(avatar) > MAX_AVATAR_LEN or not DATA_IMAGE_RE.match(avatar):
+                avatar = None
+            shadow_archive = state.get("shadowArchive")
+            bosses_slain = len(shadow_archive) if isinstance(shadow_archive, list) else 0
+
+            entries.append(
+                {
+                    "syncId": public_id,
+                    "hunterName": hunter_name,
+                    "exp": exp,
+                    "avatar": avatar,
+                    "bossesSlain": bosses_slain,
+                    "updatedAt": row["updated_at"],
+                }
+            )
+
+        entries.sort(key=lambda item: (-item["exp"], item["updatedAt"]))
+        return entries[:limit]
 
 
 class SystemRequestHandler(http.server.SimpleHTTPRequestHandler):
-    """Serves the System PWA frontend, SQLite persistence, and Cloud Sync API."""
+    """Serves the System PWA frontend, SQLite persistence, Cloud Sync API, and Leaderboard."""
 
     store: SystemStore
+    rate_limiter: LoginRateLimiter
     web_dir: Path = WEB_DIR
     cloud_mode: bool = False
 
@@ -276,6 +388,9 @@ class SystemRequestHandler(http.server.SimpleHTTPRequestHandler):
 
     def end_headers(self) -> None:
         clean_path = self.path.split("?", 1)[0]
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "same-origin")
         if clean_path.startswith("/api/") or clean_path in ("/", "/index.html", "/sw.js"):
             self.send_header("Cache-Control", "no-store")
         super().end_headers()
@@ -297,6 +412,10 @@ class SystemRequestHandler(http.server.SimpleHTTPRequestHandler):
             return auth[7:].strip() or None
         x_token = self.headers.get("X-Sync-Token", "").strip()
         return x_token or None
+
+    def _client_ip(self) -> str:
+        forwarded = self.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+        return forwarded or self.client_address[0]
 
     def _is_localhost_client(self) -> bool:
         if self.cloud_mode:
@@ -331,6 +450,11 @@ class SystemRequestHandler(http.server.SimpleHTTPRequestHandler):
                     "cloudMode": not self._is_localhost_client(),
                 },
             )
+            return
+
+        if clean_path == "/api/leaderboard":
+            entries = self.store.get_leaderboard(include_local=self._is_localhost_client(), limit=50)
+            self._send_json(200, {"ok": True, "entries": entries})
             return
 
         if clean_path == "/api/sync/me":
@@ -433,10 +557,21 @@ class SystemRequestHandler(http.server.SimpleHTTPRequestHandler):
         if clean_path == "/api/sync/login":
             sync_id = str(payload.get("syncId") or "")
             passcode = str(payload.get("passcode") or "")
+            rate_key = f"{self._client_ip()}:{sync_id.strip().lower()}"
+            if self.rate_limiter.is_blocked(rate_key):
+                self._send_json(
+                    429,
+                    {"ok": False, "error": "Too many failed passcode attempts. Please wait 5 minutes."},
+                )
+                return
+
             ok, result_msg, token, state, updated_at = self.store.login_sync_profile(sync_id, passcode)
             if not ok:
+                self.rate_limiter.record_failure(rate_key)
                 self._send_json(401, {"ok": False, "error": result_msg})
                 return
+
+            self.rate_limiter.clear(rate_key)
             self._send_json(
                 200,
                 {
@@ -519,6 +654,7 @@ def create_server(
 ) -> ReusableTCPServer:
     resolved_db = db_path or save_path.with_name("system.db")
     store = SystemStore(db_path=resolved_db, legacy_json_path=save_path)
+    limiter = LoginRateLimiter()
     is_cloud = bool(cloud_mode) if cloud_mode is not None else bool(
         os.environ.get("SOLO_CLOUD_MODE") == "1" or os.environ.get("PORT")
     )
@@ -527,6 +663,7 @@ def create_server(
         pass
 
     ConfiguredHandler.store = store
+    ConfiguredHandler.rate_limiter = limiter
     ConfiguredHandler.web_dir = web_dir
     ConfiguredHandler.cloud_mode = is_cloud
     return ReusableTCPServer((host, port), ConfiguredHandler)

@@ -281,6 +281,54 @@ class TestSystemServer(unittest.TestCase):
         finally:
             tmp_dir.cleanup()
 
+    def test_leaderboard_privacy_avatar_sanitization_and_rate_limit(self) -> None:
+        valid_img = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA=="
+        # Register User A (lower EXP) and User B (higher EXP, invalid avatar stripped)
+        for uid, code, payload in [
+            ("hunter_a", "pass1111", {"hunterName": "ALPHA", "exp": 320, "customAvatar": valid_img, "dailyQuests": [{"title": "SECRET"}]}),
+            ("hunter_b", "pass2222", {"hunterName": "OMEGA", "exp": 1500, "customAvatar": "javascript:alert(1)"}),
+        ]:
+            req = urllib.request.Request(
+                f"{self.base_url}/api/sync/register",
+                data=json.dumps({"syncId": uid, "passcode": code, "state": payload}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req) as resp:
+                self.assertEqual(resp.status, 200)
+
+        with urllib.request.urlopen(f"{self.base_url}/api/leaderboard") as resp:
+            lb = json.loads(resp.read().decode("utf-8"))
+            self.assertTrue(lb["ok"])
+            self.assertGreaterEqual(len(lb["entries"]), 2)
+            self.assertEqual(lb["entries"][0]["hunterName"], "OMEGA")
+            self.assertIsNone(lb["entries"][0]["avatar"])
+            self.assertEqual(lb["entries"][1]["hunterName"], "ALPHA")
+            self.assertEqual(lb["entries"][1]["avatar"], valid_img)
+            # Ensure private tasks/passcodes are NEVER returned in leaderboard
+            self.assertNotIn("dailyQuests", lb["entries"][1])
+            self.assertNotIn("passcode_hash", lb["entries"][1])
+
+        # Brute-force protection: 8 failed logins trigger HTTP 429
+        bad_login = urllib.request.Request(
+            f"{self.base_url}/api/sync/login",
+            data=json.dumps({"syncId": "hunter_a", "passcode": "badpass"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        for _ in range(8):
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(bad_login)
+            self.assertEqual(ctx.exception.code, 401)
+        with self.assertRaises(urllib.error.HTTPError) as limit_ctx:
+            urllib.request.urlopen(bad_login)
+        self.assertEqual(limit_ctx.exception.code, 429)
+
+    def test_starter_state_has_zero_premade_tasks(self) -> None:
+        app_js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+        self.assertIn("dailyQuests: [],", app_js)
+        self.assertIn("bossQuests: [],", app_js)
+
 
 if __name__ == "__main__":
     unittest.main()

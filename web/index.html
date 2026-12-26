@@ -27,7 +27,7 @@
 
   <!-- Top HUD Navigation Bar -->
   <header class="hud-topbar">
-    <!-- TOP-LEFT HUNTER PROFILE BAR (Rank + Progress Bar + Click to Open Profile) -->
+    <!-- TOP-LEFT HUNTER PROFILE BAR -->
     <button id="topbar-profile-btn" class="hud-profile-card" type="button" title="Open Hunter Profile & Attributes">
       <div id="topbar-avatar-frame" class="topbar-avatar-frame"></div>
       <div class="topbar-profile-meta">
@@ -48,47 +48,74 @@
       </div>
     </button>
 
+    <!-- CENTER: ONLY QUESTS -->
     <nav class="hud-nav" aria-label="System Views">
       <button class="nav-tab is-active" data-view="dashboard" type="button">
         <span class="nav-dot"></span>
         QUESTS
       </button>
-      <button class="nav-tab" data-view="profile" type="button">
-        <span class="nav-dot"></span>
-        PROFILE
-      </button>
-      <button class="nav-tab" data-view="ranks" type="button">
-        <span class="nav-dot"></span>
-        RANKS
-      </button>
-      <button class="nav-tab" data-view="log" type="button">
-        <span class="nav-dot"></span>
-        SHADOW LOG
-      </button>
     </nav>
 
-    <div class="hud-actions">
-      <button id="sync-badge" class="sync-badge" type="button" title="Cloud Sync & Save Status">
-        <span class="sync-pulse"></span>
-        <span id="sync-label">SYNCED</span>
+    <!-- TOP-RIGHT: CLEAN THREE-LINE MENU -->
+    <div class="hud-menu-anchor">
+      <button
+        id="btn-menu-toggle"
+        class="hamburger-btn"
+        type="button"
+        aria-label="Open System Menu"
+        aria-expanded="false"
+        aria-controls="system-menu-drawer"
+      >
+        <span class="hamburger-lines" aria-hidden="true">
+          <span></span>
+          <span></span>
+          <span></span>
+        </span>
+        <span id="menu-sync-dot" class="menu-sync-dot" title="Sync status"></span>
       </button>
-      <button id="btn-install-app" class="hud-icon-btn install-btn" type="button" hidden title="Install as App on Device">
-        INSTALL APP
-      </button>
-      <button id="btn-sound-toggle" class="hud-icon-btn" type="button" title="Toggle System Sound FX" aria-label="Toggle Sound FX">
-        <span id="sound-icon">SFX ON</span>
-      </button>
-      <button id="btn-open-settings" class="hud-icon-btn" type="button" title="System Vault & Settings" aria-label="System Settings">
-        CONFIG
-      </button>
+
+      <div id="system-menu-drawer" class="system-menu-drawer" hidden>
+        <div class="menu-drawer-header">
+          <span class="sys-prefix">[ SYSTEM MENU ]</span>
+        </div>
+        <button class="menu-item-btn" data-menu-view="profile" type="button">
+          <span>PROFILE &amp; ATTRIBUTES</span>
+          <span class="menu-tag">STATUS</span>
+        </button>
+        <button class="menu-item-btn" data-menu-view="ranks" type="button">
+          <span>RANKS HIERARCHY</span>
+          <span class="menu-tag">10 TIERS</span>
+        </button>
+        <button class="menu-item-btn" data-menu-view="log" type="button">
+          <span>SHADOW LOG</span>
+          <span class="menu-tag">HISTORY</span>
+        </button>
+        <div class="menu-divider"></div>
+        <button id="menu-sync-btn" class="menu-item-btn" type="button">
+          <span>CLOUD SYNC</span>
+          <span id="sync-label" class="menu-pill">LOCAL</span>
+        </button>
+        <button id="btn-sound-toggle" class="menu-item-btn" type="button">
+          <span>SYSTEM SOUND</span>
+          <span id="sound-icon" class="menu-pill">SFX ON</span>
+        </button>
+        <button id="btn-open-settings" class="menu-item-btn" type="button">
+          <span>CONFIG &amp; VAULT</span>
+          <span class="menu-tag">DATA</span>
+        </button>
+        <button id="btn-install-app" class="menu-item-btn is-install" type="button" hidden>
+          <span>INSTALL APP</span>
+          <span class="menu-pill install">PWA</span>
+        </button>
+      </div>
     </div>
   </header>
 
   <main class="hud-shell">
-    <!-- VIEW 1: CLEAN QUESTS WORKSPACE (DAILY QUEST + BOSS) -->
+    <!-- VIEW 1: CLEAN SINGLE-COLUMN QUESTS (BLUE DAILY ON TOP, BOSS BELOW) -->
     <section id="view-dashboard" class="hud-view is-active">
-      <div class="quests-workspace">
-        <!-- DAILY QUESTS WINDOW -->
+      <div class="quests-workspace-stack">
+        <!-- BLUE DAILY QUEST SECTION -->
         <section class="system-window quest-window" aria-labelledby="daily-quest-heading">
           <div class="corner-bracket tl"></div>
           <div class="corner-bracket tr"></div>
@@ -111,7 +138,7 @@
 
           <!-- Slim Daily Clear Bonus Bar -->
           <div class="daily-bonus-banner" id="daily-bonus-banner">
-            <span id="daily-bonus-status" class="daily-bonus-text">Clear all for +75 Bonus EXP</span>
+            <span id="daily-bonus-status" class="daily-bonus-text">Add daily quests to begin</span>
             <div class="daily-bonus-meter">
               <span id="daily-bonus-ratio" class="mono-num">0 / 0</span>
               <div class="meter-track bonus-track">
@@ -120,7 +147,7 @@
             </div>
           </div>
 
-          <!-- Quick-Add Daily Task Bar -->
+          <!-- Blue Quick-Add Daily Task Bar -->
           <form id="quick-daily-form" class="quick-add-form" autocomplete="off">
             <input
               id="quick-daily-title"
@@ -144,14 +171,14 @@
               <option value="B">B (+85 EXP)</option>
               <option value="A">A (+120 EXP)</option>
             </select>
-            <button class="sys-btn accent-outline" type="submit">ADD</button>
+            <button class="sys-btn primary" type="submit">ADD DAILY</button>
           </form>
 
           <!-- Clean Click-to-Expand Daily Quest List -->
           <div id="daily-quest-list" class="quest-list"></div>
         </section>
 
-        <!-- BOSS RAIDS WINDOW -->
+        <!-- BOSS SECTION RIGHT BELOW BLUE DAILY -->
         <section class="system-window boss-window" aria-labelledby="boss-quest-heading">
           <div class="corner-bracket tl"></div>
           <div class="corner-bracket tr"></div>
@@ -172,12 +199,40 @@
             </div>
           </div>
 
+          <!-- Quick-Add Boss Bar -->
+          <form id="quick-boss-form" class="quick-add-form boss-quick-form" autocomplete="off">
+            <input
+              id="quick-boss-title"
+              class="sys-input quick-input"
+              type="text"
+              maxlength="100"
+              placeholder="Write weekly or big boss quest name..."
+              required
+            />
+            <select id="quick-boss-stat" class="sys-select" aria-label="Boss Attribute Affinity">
+              <option value="INT">INT</option>
+              <option value="STR">STR</option>
+              <option value="AGI">AGI</option>
+              <option value="VIT">VIT</option>
+              <option value="PER">PER</option>
+            </select>
+            <select id="quick-boss-tier" class="sys-select" aria-label="Boss Rank & EXP">
+              <option value="D">D-GATE (+200 EXP)</option>
+              <option value="C">C-GATE (+320 EXP)</option>
+              <option value="B" selected>B-GATE (+480 EXP)</option>
+              <option value="A">A-GATE (+700 EXP)</option>
+              <option value="S">S-GATE (+1000 EXP)</option>
+              <option value="MONARCH">MONARCH (+1600 EXP)</option>
+            </select>
+            <button class="sys-btn boss-btn" type="submit">ADD BOSS</button>
+          </form>
+
           <div id="boss-quest-list" class="boss-list"></div>
         </section>
       </div>
     </section>
 
-    <!-- VIEW 2: HUNTER PROFILE (ANIME POWER FIGURE + PROPER RANK + ATTRIBUTES) -->
+    <!-- VIEW 2: HUNTER PROFILE (ANIME POWER FIGURE + UPLOAD PHOTO + PROPER RANK + ATTRIBUTES) -->
     <section id="view-profile" class="hud-view">
       <div class="profile-layout">
         <!-- Left: Solid Anime Hunter Power Figure & Proper Rank Showcase -->
@@ -195,8 +250,19 @@
             <div id="profile-power-pill" class="power-rating-pill mono-num">PWR 150</div>
           </div>
 
-          <!-- Solid Opaque Anime Hunter Character Figure -->
           <div id="profile-figure-stage" class="profile-figure-stage"></div>
+
+          <!-- Profile Picture Upload & Custom Avatar Bar -->
+          <div class="avatar-upload-bar">
+            <div id="profile-custom-preview" class="custom-avatar-preview"></div>
+            <div class="avatar-upload-actions">
+              <label class="sys-btn accent-outline file-upload-btn">
+                UPLOAD PROFILE PHOTO
+                <input id="input-avatar-upload" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
+              </label>
+              <button id="btn-clear-avatar" class="subtle-action-btn" type="button" hidden>USE RANK FIGURE</button>
+            </div>
+          </div>
 
           <div class="profile-rank-showcase">
             <div id="status-rank-crest" class="rank-crest-container" title="View All 10 Ranks"></div>
@@ -239,7 +305,6 @@
               </div>
             </div>
 
-            <!-- Rank Progress -->
             <div class="meter-group">
               <div class="meter-head">
                 <span id="rank-progress-label" class="meter-title">NEXT RANK: D-RANK (ELITE)</span>
@@ -251,7 +316,6 @@
               <div id="rank-remaining-hint" class="meter-hint">300 EXP remaining to Reawakening</div>
             </div>
 
-            <!-- Level Progress -->
             <div class="meter-group">
               <div class="meter-head">
                 <span class="meter-title">LEVEL EXP</span>
@@ -262,7 +326,6 @@
               </div>
             </div>
 
-            <!-- HP & MP Bars -->
             <div class="vitals-row">
               <div class="vital-box">
                 <div class="meter-head">
@@ -285,7 +348,6 @@
             </div>
           </div>
 
-          <!-- 5 Core Attributes -->
           <div class="stats-section">
             <div class="stats-header">
               <span class="section-kicker">ATTRIBUTES</span>
@@ -296,7 +358,6 @@
             <div id="stats-grid" class="stats-grid"></div>
           </div>
 
-          <!-- Streak & Daily/Boss Snapshot -->
           <div class="status-footer-metrics">
             <div class="mini-metric">
               <span class="mini-metric-val mono-num" id="metric-streak">0</span>
@@ -375,6 +436,30 @@
       </div>
     </section>
   </main>
+
+  <!-- FLOATING BOTTOM-LEFT LEADERBOARD WINDOW -->
+  <aside id="leaderboard-widget" class="system-window leaderboard-float" aria-label="Hunter Leaderboard">
+    <div class="corner-bracket tl"></div>
+    <div class="corner-bracket tr"></div>
+    <div class="corner-bracket bl"></div>
+    <div class="corner-bracket br"></div>
+
+    <div class="lb-header">
+      <div class="lb-title-group">
+        <span class="lb-icon">🏆</span>
+        <span class="lb-title">LEADERBOARD</span>
+        <span id="lb-count" class="lb-count mono-num">0</span>
+      </div>
+      <div class="lb-controls">
+        <button id="btn-lb-refresh" class="lb-ctrl-btn" type="button" title="Refresh Leaderboard">↻</button>
+        <button id="btn-lb-toggle" class="lb-ctrl-btn" type="button" title="Minimize / Expand">—</button>
+      </div>
+    </div>
+
+    <div id="lb-body" class="lb-body">
+      <div id="leaderboard-list" class="lb-list"></div>
+    </div>
+  </aside>
 
   <!-- MODAL: CREATE / EDIT QUEST OR BOSS -->
   <div id="quest-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="quest-modal-title" hidden>
@@ -546,7 +631,7 @@
         <div class="setting-row danger">
           <div>
             <strong>Reset System Profile</strong>
-            <p>Erase all EXP, rank progress, and custom quests to start fresh as E-Rank.</p>
+            <p>Erase all EXP, rank progress, and tasks to start fresh at E-Rank Level 1.</p>
           </div>
           <button id="btn-reset-all" class="sys-btn danger-btn" type="button">FULL RESET</button>
         </div>

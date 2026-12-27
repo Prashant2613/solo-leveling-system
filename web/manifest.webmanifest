@@ -1,7 +1,7 @@
 {
-  "name": "THE SYSTEM — Solo Leveling Self-Improvement",
-  "short_name": "THE SYSTEM",
-  "description": "Solo Leveling self-improvement HUD with repeating daily quests, weekly boss raids, rank ascension, and cross-device cloud sync.",
+  "name": "Self Leveling",
+  "short_name": "Self Leveling",
+  "description": "Self Leveling — Beyond the System. Daily quests, boss raids, rank ascension, and cross-device cloud sync.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

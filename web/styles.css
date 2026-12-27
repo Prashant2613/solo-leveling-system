@@ -674,7 +674,7 @@ body {
 }
 
 .boss-quick-form {
-  grid-template-columns: minmax(0, 1fr) 82px 158px auto;
+  grid-template-columns: minmax(0, 1fr) 172px auto;
 }
 
 .alert-title-row {
@@ -778,9 +778,217 @@ body {
 /* Quick Add Daily Form */
 .quick-add-form {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 82px 118px auto;
+  grid-template-columns: minmax(0, 1fr) 130px auto;
   gap: 8px;
   margin-bottom: 14px;
+}
+
+/* Daily Quest Checklist Items inside Expanded Quest */
+.daily-items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.daily-item-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  border: 1px solid rgba(56, 189, 248, 0.2);
+  background: rgba(7, 14, 32, 0.78);
+  color: var(--text-main);
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.daily-item-btn:hover {
+  border-color: var(--sys-cyan);
+  background: rgba(14, 28, 62, 0.88);
+}
+
+.daily-item-btn.is-done {
+  border-color: rgba(16, 185, 129, 0.35);
+  color: var(--text-soft);
+  text-decoration: line-through;
+}
+
+.daily-item-box {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid var(--sys-cyan);
+  font-size: 0.72rem;
+  color: transparent;
+}
+
+.daily-item-btn.is-done .daily-item-box {
+  border-color: var(--sys-emerald);
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+}
+
+/* Architectural Crosshair-Serif Logo ("SELF LEVELING" from reference art) */
+.sl-wordmark {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 4px 10px;
+}
+
+.sl-wordmark-text {
+  position: relative;
+  font-family: 'Cinzel', 'Times New Roman', serif;
+  font-weight: 700;
+  font-size: 1.55rem;
+  letter-spacing: 0.24em;
+  color: #f8fafc;
+  text-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
+  line-height: 1.15;
+  padding: 2px 6px;
+}
+
+.sl-wordmark.compact .sl-wordmark-text {
+  font-size: 1.02rem;
+  letter-spacing: 0.18em;
+}
+
+.sl-crosshair-line {
+  position: absolute;
+  left: -10px;
+  right: -10px;
+  top: 52%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(148, 163, 184, 0.78) 15%, rgba(56, 189, 248, 0.9) 50%, rgba(148, 163, 184, 0.78) 85%, transparent);
+  pointer-events: none;
+}
+
+.sl-wordmark-text::before,
+.sl-wordmark-text::after {
+  content: '';
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  width: 1px;
+  background: linear-gradient(180deg, transparent, rgba(148, 163, 184, 0.7), transparent);
+  pointer-events: none;
+}
+
+.sl-wordmark-text::before {
+  left: 16%;
+}
+
+.sl-wordmark-text::after {
+  right: 18%;
+}
+
+.sl-wordmark-sub {
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  letter-spacing: 0.26em;
+  color: var(--sys-blue);
+  opacity: 0.85;
+}
+
+/* Auth Onboarding Gate Overlay */
+.auth-gate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(2, 6, 18, 0.92);
+  backdrop-filter: blur(12px);
+  overflow-y: auto;
+}
+
+.auth-gate-overlay[hidden] {
+  display: none;
+}
+
+.auth-gate-card {
+  width: 100%;
+  max-width: 470px;
+  background: linear-gradient(165deg, rgba(8, 18, 42, 0.98), rgba(4, 9, 22, 0.98));
+  border-color: var(--sys-cyan);
+  box-shadow: 0 0 48px rgba(34, 211, 238, 0.22);
+}
+
+.auth-logo-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.auth-emblem-img {
+  width: 72px;
+  height: 72px;
+  border: 1.5px solid rgba(56, 189, 248, 0.55);
+  box-shadow: 0 0 22px rgba(34, 211, 238, 0.3);
+}
+
+.auth-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.auth-mode-tab {
+  padding: 9px 10px;
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  background: rgba(10, 21, 46, 0.72);
+  color: var(--text-soft);
+  font-family: var(--font-ui);
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.auth-mode-tab.is-active {
+  border-color: var(--sys-cyan);
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.34), rgba(34, 211, 238, 0.2));
+  color: #ffffff;
+}
+
+.gate-avatar-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 11px;
+  background: rgba(6, 13, 30, 0.85);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+}
+
+.auth-gate-footer {
+  margin-top: 14px;
+  text-align: center;
+}
+
+.gate-skip-btn {
+  background: transparent;
+  border: 0;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.gate-skip-btn:hover {
+  color: var(--text-soft);
 }
 
 /* Clean Click-to-Expand Quest Cards */

@@ -5,14 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#040a18" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Self Leveling" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>[SYSTEM] Solo Leveling — Hunter Self-Improvement</title>
+  <title>Self Leveling</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" href="./assets/icon-192.png" />
   <link rel="apple-touch-icon" href="./assets/icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Orbitron:wght@600;700;800;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Orbitron:wght@600;700;800;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -79,7 +80,10 @@
   <!-- THREE-LINE SYSTEM MENU DRAWER (Fixed at body root so never clipped on mobile) -->
   <div id="system-menu-drawer" class="system-menu-drawer" hidden>
     <div class="menu-drawer-header">
-      <span class="sys-prefix">[ SYSTEM MENU ]</span>
+      <div class="sl-wordmark compact" aria-label="Self Leveling">
+        <div class="sl-wordmark-text">SELF LEVELING</div>
+        <div class="sl-wordmark-sub">- BEYOND THE SYSTEM -</div>
+      </div>
     </div>
     <button class="menu-item-btn" data-menu-view="profile" type="button">
       <span>PROFILE &amp; ATTRIBUTES</span>
@@ -162,19 +166,12 @@
               placeholder="Write daily quest name..."
               required
             />
-            <select id="quick-daily-stat" class="sys-select" aria-label="Attribute Affinity">
-              <option value="STR">STR</option>
-              <option value="INT">INT</option>
-              <option value="AGI">AGI</option>
-              <option value="VIT">VIT</option>
-              <option value="PER">PER</option>
-            </select>
-            <select id="quick-daily-tier" class="sys-select" aria-label="Difficulty & EXP">
-              <option value="E">E (+25 EXP)</option>
-              <option value="D" selected>D (+40 EXP)</option>
-              <option value="C">C (+60 EXP)</option>
-              <option value="B">B (+85 EXP)</option>
-              <option value="A">A (+120 EXP)</option>
+            <select id="quick-daily-tier" class="sys-select" aria-label="EXP Reward">
+              <option value="E">+25 EXP</option>
+              <option value="D" selected>+40 EXP</option>
+              <option value="C">+60 EXP</option>
+              <option value="B">+85 EXP</option>
+              <option value="A">+120 EXP</option>
             </select>
             <button class="sys-btn primary" type="submit">ADD DAILY</button>
           </form>
@@ -214,14 +211,7 @@
               placeholder="Write weekly or big boss quest name..."
               required
             />
-            <select id="quick-boss-stat" class="sys-select" aria-label="Boss Attribute Affinity">
-              <option value="INT">INT</option>
-              <option value="STR">STR</option>
-              <option value="AGI">AGI</option>
-              <option value="VIT">VIT</option>
-              <option value="PER">PER</option>
-            </select>
-            <select id="quick-boss-tier" class="sys-select" aria-label="Boss Rank & EXP">
+            <select id="quick-boss-tier" class="sys-select" aria-label="Boss EXP Reward">
               <option value="D">D-GATE (+200 EXP)</option>
               <option value="C">C-GATE (+320 EXP)</option>
               <option value="B" selected>B-GATE (+480 EXP)</option>
@@ -500,56 +490,33 @@
         <input type="hidden" id="qm-kind" value="daily" />
 
         <div class="form-field">
-          <label for="qm-title">NAME</label>
-          <input id="qm-title" class="sys-input" type="text" maxlength="110" required placeholder="e.g., Run 5km or Complete Project" />
+          <label for="qm-title">QUEST NAME</label>
+          <input id="qm-title" class="sys-input" type="text" maxlength="110" required placeholder="e.g., Morning Conditioning or Project Sprint" />
         </div>
 
         <div class="form-field">
-          <label for="qm-notes">DETAILS <span class="opt-label">(Optional)</span></label>
-          <textarea id="qm-notes" class="sys-input sys-textarea" rows="2" maxlength="320" placeholder="Notes or criteria..."></textarea>
+          <label for="qm-items">WHAT'S IN THIS QUEST <span class="opt-label">(List items, one per line — optional)</span></label>
+          <textarea id="qm-items" class="sys-input sys-textarea" rows="4" placeholder="100 Push-ups&#10;100 Sit-ups&#10;10km Run"></textarea>
         </div>
 
         <div class="form-row-2">
           <div class="form-field">
-            <label for="qm-stat">ATTRIBUTE</label>
-            <select id="qm-stat" class="sys-select">
-              <option value="STR">STR — Strength</option>
-              <option value="INT">INT — Intelligence</option>
-              <option value="AGI">AGI — Agility</option>
-              <option value="VIT">VIT — Vitality</option>
-              <option value="PER">PER — Perception</option>
-            </select>
-          </div>
-
-          <div class="form-field">
-            <label for="qm-tier">RANK TIER</label>
+            <label for="qm-tier">EXP TIER</label>
             <select id="qm-tier" class="sys-select"></select>
           </div>
-        </div>
 
-        <div class="form-row-2">
           <div class="form-field">
             <label for="qm-exp">EXP REWARD</label>
             <input id="qm-exp" class="sys-input mono-num" type="number" min="5" max="10000" step="5" required />
           </div>
-
-          <div class="form-field" id="qm-daily-target-group">
-            <label for="qm-target">TARGET COUNT <span class="opt-label">(1 = single tick)</span></label>
-            <input id="qm-target" class="sys-input mono-num" type="number" min="1" max="1000" value="1" />
-          </div>
-
-          <div class="form-field" id="qm-boss-repeat-group" hidden>
-            <label for="qm-boss-repeat">BOSS REPEAT</label>
-            <select id="qm-boss-repeat" class="sys-select">
-              <option value="weekly">Weekly (Resets Monday)</option>
-              <option value="once">One-Time Boss</option>
-            </select>
-          </div>
         </div>
 
-        <div id="qm-milestones-group" class="form-field" hidden>
-          <label for="qm-milestones">PHASES <span class="opt-label">(One per line, optional)</span></label>
-          <textarea id="qm-milestones" class="sys-input sys-textarea" rows="4" placeholder="Phase 1&#10;Phase 2&#10;Phase 3"></textarea>
+        <div class="form-field" id="qm-boss-repeat-group" hidden>
+          <label for="qm-boss-repeat">BOSS REPEAT</label>
+          <select id="qm-boss-repeat" class="sys-select">
+            <option value="weekly">Weekly (Resets Monday)</option>
+            <option value="once">One-Time Boss</option>
+          </select>
         </div>
 
         <div class="modal-actions">
@@ -706,6 +673,83 @@
           <button id="btn-sync-register" class="sys-btn accent-outline" type="button">CREATE &amp; UPLOAD SAVE</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- NEW USER / RETURNING LOGIN GATE OVERLAY -->
+  <div id="auth-gate-overlay" class="auth-gate-overlay" role="dialog" aria-modal="true" hidden>
+    <div class="system-window auth-gate-card">
+      <div class="corner-bracket tl"></div>
+      <div class="corner-bracket tr"></div>
+      <div class="corner-bracket bl"></div>
+      <div class="corner-bracket br"></div>
+
+      <div class="auth-logo-header">
+        <img src="./assets/icon-192.png" alt="Self Leveling Logo" class="auth-emblem-img" />
+        <div class="sl-wordmark" aria-label="Self Leveling">
+          <div class="sl-wordmark-text">
+            <span class="sl-crosshair-line" aria-hidden="true"></span>
+            SELF LEVELING
+          </div>
+          <div class="sl-wordmark-sub">- BEYOND THE SYSTEM -</div>
+        </div>
+      </div>
+
+      <div class="auth-mode-tabs" role="tablist">
+        <button class="auth-mode-tab is-active" data-gate-mode="register" type="button">NEW HUNTER</button>
+        <button class="auth-mode-tab" data-gate-mode="login" type="button">SIGN IN (EXISTING ID)</button>
+      </div>
+
+      <!-- NEW HUNTER FORM -->
+      <form id="gate-register-form" class="modal-form">
+        <div class="form-field">
+          <label for="gate-reg-name">YOUR NAME <span class="opt-label">(Shown on Profile &amp; Leaderboard)</span></label>
+          <input id="gate-reg-name" class="sys-input" type="text" maxlength="32" required placeholder="e.g., Prashant or Sung Jinwoo" />
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-field">
+            <label for="gate-reg-id">CREATE HUNTER ID <span class="opt-label">(3-24 chars)</span></label>
+            <input id="gate-reg-id" class="sys-input" type="text" minlength="3" maxlength="24" pattern="[A-Za-z0-9_-]{3,24}" required placeholder="e.g., jinwoo_01" />
+          </div>
+          <div class="form-field">
+            <label for="gate-reg-pass">PASSCODE <span class="opt-label">(min 4 chars)</span></label>
+            <input id="gate-reg-pass" class="sys-input" type="password" minlength="4" maxlength="128" required placeholder="Secret passcode" />
+          </div>
+        </div>
+
+        <div class="gate-avatar-row">
+          <div id="gate-avatar-preview" class="custom-avatar-preview"></div>
+          <div class="avatar-upload-actions">
+            <label class="sys-btn accent-outline file-upload-btn">
+              PROFILE PICTURE (OPTIONAL)
+              <input id="gate-avatar-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
+            </label>
+            <button id="gate-avatar-clear" class="subtle-action-btn" type="button" hidden>REMOVE</button>
+          </div>
+        </div>
+
+        <div id="gate-reg-error" class="sync-form-error" hidden></div>
+        <button class="sys-btn primary large" type="submit">AWAKEN &amp; ENTER SYSTEM</button>
+      </form>
+
+      <!-- EXISTING HUNTER LOGIN FORM -->
+      <form id="gate-login-form" class="modal-form" hidden>
+        <div class="form-field">
+          <label for="gate-login-id">HUNTER ID</label>
+          <input id="gate-login-id" class="sys-input" type="text" minlength="3" maxlength="24" pattern="[A-Za-z0-9_-]{3,24}" required placeholder="Your registered ID" />
+        </div>
+        <div class="form-field">
+          <label for="gate-login-pass">PASSCODE</label>
+          <input id="gate-login-pass" class="sys-input" type="password" minlength="4" maxlength="128" required placeholder="Your passcode" />
+        </div>
+        <div id="gate-login-error" class="sync-form-error" hidden></div>
+        <button class="sys-btn primary large" type="submit">SIGN IN &amp; SYNC</button>
+      </form>
+
+      <div class="auth-gate-footer">
+        <button id="btn-gate-offline" class="gate-skip-btn" type="button">Continue Offline (This Device Only)</button>
+      </div>
     </div>
   </div>
 

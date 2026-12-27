@@ -360,6 +360,25 @@ class TestSystemServer(unittest.TestCase):
         self.assertIn("dailyQuests: [],", app_js)
         self.assertIn("bossQuests: [],", app_js)
 
+    def test_branding_onboarding_and_quest_fields(self) -> None:
+        manifest_text = (WEB_DIR / "manifest.webmanifest").read_text(encoding="utf-8")
+        self.assertIn("Self Leveling", manifest_text)
+
+        index_html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="auth-gate-overlay"', index_html)
+        self.assertIn('id="qm-items"', index_html)
+        self.assertNotIn('id="quick-daily-stat"', index_html)
+        self.assertNotIn('id="quick-boss-stat"', index_html)
+        self.assertNotIn('id="qm-stat"', index_html)
+
+        with urllib.request.urlopen(f"{self.base_url}/manifest.webmanifest") as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertIn(b"Self Leveling", resp.read())
+
+        with urllib.request.urlopen(f"{self.base_url}/assets/icon-192.png") as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertTrue(resp.read().startswith(b"\x89PNG"))
+
 
 if __name__ == "__main__":
     unittest.main()

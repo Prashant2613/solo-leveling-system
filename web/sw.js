@@ -1,15 +1,17 @@
-const CACHE_NAME = 'self-leveling-shell-v5';
+const CACHE_NAME = 'self-leveling-shell-v6';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
   '/styles.css',
   '/app.js',
+  '/badges.js',
   '/ranks.js',
   '/figures.js',
   '/sound.js',
   '/manifest.webmanifest',
   '/assets/icon-192.png',
   '/assets/icon-512.png',
+  '/assets/icon-maskable-512.png',
 ];
 
 self.addEventListener('install', (event) => {

@@ -39,6 +39,7 @@ class TestSystemServer(unittest.TestCase):
             ("/", "text/html"),
             ("/styles.css", "text/css"),
             ("/ranks.js", "application/javascript"),
+            ("/badges.js", "application/javascript"),
             ("/figures.js", "application/javascript"),
             ("/sound.js", "application/javascript"),
             ("/app.js", "application/javascript"),
@@ -46,6 +47,7 @@ class TestSystemServer(unittest.TestCase):
             ("/manifest.webmanifest", "application/manifest+json"),
             ("/assets/icon-192.png", "image/png"),
             ("/assets/icon-512.png", "image/png"),
+            ("/assets/icon-maskable-512.png", "image/png"),
         ]:
             with urllib.request.urlopen(f"{self.base_url}{path}") as resp:
                 self.assertEqual(resp.status, 200)
@@ -378,6 +380,85 @@ class TestSystemServer(unittest.TestCase):
         with urllib.request.urlopen(f"{self.base_url}/assets/icon-192.png") as resp:
             self.assertEqual(resp.status, 200)
             self.assertTrue(resp.read().startswith(b"\x89PNG"))
+
+        # Opening splash, Solo Leveling Status frame, Subset builder, and Preset face/pin pickers
+        for expected_id in [
+            'id="app-splash-overlay"',
+            'id="status-holo-window"',
+            'id="btn-toggle-daily-subsets"',
+            'id="btn-toggle-boss-subsets"',
+            'id="qm-subsets-list"',
+            'id="profile-face-presets"',
+            'id="profile-pin-presets"',
+            'id="gate-avatar-presets"',
+        ]:
+            self.assertIn(expected_id, index_html)
+
+    def test_preset_avatar_pin_and_leaderboard_reactions(self) -> None:
+        reg_req = urllib.request.Request(
+            f"{self.base_url}/api/sync/register",
+            data=json.dumps(
+                {
+                    "syncId": "igris_fan",
+                    "passcode": "knight123",
+                    "state": {
+                        "hunterName": "IGRIS FAN",
+                        "exp": 500,
+                        "customAvatar": "preset:igris",
+                        "equippedPin": "hunters",
+                    },
+                }
+            ).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(reg_req) as resp:
+            reg = json.loads(resp.read().decode("utf-8"))
+            self.assertTrue(reg["ok"])
+            token = reg["token"]
+
+        # Toggle reaction on -> active True, count 1
+        react_req = urllib.request.Request(
+            f"{self.base_url}/api/leaderboard/react",
+            data=json.dumps({"targetSyncId": "igris_fan", "badgeId": "beru"}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "X-Sync-Token": token},
+            method="POST",
+        )
+        with urllib.request.urlopen(react_req) as resp:
+            reacted = json.loads(resp.read().decode("utf-8"))
+            self.assertTrue(reacted["active"])
+            self.assertEqual(reacted["reactions"].get("beru"), 1)
+            self.assertIn("beru", reacted["myReactions"])
+
+        with urllib.request.urlopen(
+            urllib.request.Request(
+                f"{self.base_url}/api/leaderboard",
+                headers={"X-Sync-Token": token},
+            )
+        ) as resp:
+            lb = json.loads(resp.read().decode("utf-8"))
+            found = next(e for e in lb["entries"] if e["syncId"] == "igris_fan")
+            self.assertEqual(found["avatar"], "preset:igris")
+            self.assertEqual(found["equippedPin"], "hunters")
+            self.assertEqual(found["reactions"].get("beru"), 1)
+            self.assertIn("beru", found["myReactions"])
+
+        # Toggle reaction off -> active False, count gone
+        with urllib.request.urlopen(react_req) as resp:
+            unreacted = json.loads(resp.read().decode("utf-8"))
+            self.assertFalse(unreacted["active"])
+            self.assertNotIn("beru", unreacted["reactions"])
+
+        # Invalid badge -> 400
+        bad_badge = urllib.request.Request(
+            f"{self.base_url}/api/leaderboard/react",
+            data=json.dumps({"targetSyncId": "igris_fan", "badgeId": "not_valid"}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "X-Sync-Token": token},
+            method="POST",
+        )
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(bad_badge)
+        self.assertEqual(ctx.exception.code, 400)
 
 
 if __name__ == "__main__":

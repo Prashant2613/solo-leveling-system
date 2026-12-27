@@ -8,11 +8,20 @@ import {
   getRankProgress,
   renderRankCrestSvg,
 } from './ranks.js';
+import {
+  BADGE_PRESETS,
+  REACTION_BADGE_IDS,
+  getBadgeMeta,
+  isValidBadgeId,
+  renderBadgeSvg,
+  renderSelfLevelingLogoSvg,
+} from './badges.js';
 import { renderAnimeHunterFigure } from './figures.js';
 import { systemAudio } from './sound.js';
 
 const LOCAL_STORAGE_KEY = 'solo_leveling_system_save_v1';
 const SYNC_SESSION_KEY = 'solo_leveling_sync_session_v1';
+const VOTER_ID_KEY = 'solo_leveling_voter_id_v1';
 const DAILY_CLEAR_BONUS_EXP = 75;
 
 const SHADOW_CODENAMES = [
@@ -66,6 +75,32 @@ function formatTimeHHMM(date = new Date()) {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
+function renderAvatarMarkup(customAvatar, rank, altText = 'Hunter', size = 64) {
+  if (typeof customAvatar === 'string') {
+    if (customAvatar.startsWith('preset:')) {
+      const badgeId = customAvatar.slice(7);
+      if (isValidBadgeId(badgeId)) {
+        return renderBadgeSvg(badgeId, size);
+      }
+    } else if (customAvatar.startsWith('data:image/')) {
+      return `<img src="${escapeHtml(customAvatar)}" alt="${escapeHtml(altText)}" />`;
+    }
+  }
+  return renderAnimeHunterFigure(rank, { mode: 'avatar' });
+}
+
+function getOrCreateVoterId() {
+  try {
+    let existing = localStorage.getItem(VOTER_ID_KEY);
+    if (existing && /^[a-zA-Z0-9_-]{4,48}$/.test(existing)) return existing;
+    existing = `v_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem(VOTER_ID_KEY, existing);
+    return existing;
+  } catch {
+    return 'guest_default';
+  }
+}
+
 function createStarterState(now = new Date()) {
   const today = getLocalDateKey(now);
   const week = getIsoWeekKey(now);
@@ -73,6 +108,8 @@ function createStarterState(now = new Date()) {
     version: 1,
     hunterName: 'SUNG JINWOO',
     customAvatar: null,
+    equippedPin: null,
+    statusAura: 'auto',
     exp: 0,
     highestLevelReached: 1,
     highestRankIndexReached: 0,
@@ -124,6 +161,10 @@ class SoloLevelingApp {
     this.leaderboardError = null;
     this.hasSavedAccountOrLocal = false;
     this.gatePendingAvatar = null;
+    this.draftDailySubsets = [];
+    this.draftBossSubsets = [];
+    this.modalSubsets = [];
+    this.voterId = getOrCreateVoterId();
     this.saveTimer = null;
     this.fireGlazeTimer = null;
     this.emberSurgeUntil = 0;
@@ -165,6 +206,8 @@ class SoloLevelingApp {
   }
 
   async init() {
+    this.mountBrandLogos();
+    const splashPromise = this.runOpeningSplash();
     this.registerPwa();
     await this.loadState();
     this.reconcileCycles(new Date(), { silent: true });
@@ -175,11 +218,46 @@ class SoloLevelingApp {
     this.fetchLeaderboard();
     this.startClockLoop();
     this.startAutoCloudSyncLoop();
+    await splashPromise;
     if (!this.syncSession && (this.cloudMode || !this.hasSavedAccountOrLocal)) {
       this.openAuthGate('register');
     } else {
-      this.showToast('SYSTEM INITIALIZED', `Welcome back, ${this.state.hunterName}.`);
+      this.showToast('NOTIFICATION', `Welcome back, ${this.state.hunterName}.`);
     }
+  }
+
+  mountBrandLogos() {
+    const splashStage = document.getElementById('splash-logo-stage');
+    if (splashStage) splashStage.innerHTML = renderSelfLevelingLogoSvg({ idSuffix: 'splash' });
+    const authLogo = document.getElementById('auth-logo-wordmark');
+    if (authLogo) authLogo.innerHTML = renderSelfLevelingLogoSvg({ idSuffix: 'auth' });
+    const drawerLogo = document.getElementById('drawer-logo-wordmark');
+    if (drawerLogo) drawerLogo.innerHTML = renderSelfLevelingLogoSvg({ compact: true, idSuffix: 'drawer' });
+  }
+
+  runOpeningSplash() {
+    const overlay = document.getElementById('app-splash-overlay');
+    const skipBtn = document.getElementById('btn-skip-splash');
+    if (!overlay) return Promise.resolve();
+
+    return new Promise((resolve) => {
+      let finished = false;
+      const dismiss = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        overlay.classList.add('is-leaving');
+        setTimeout(() => {
+          overlay.hidden = true;
+          resolve();
+        }, 420);
+      };
+      const timer = setTimeout(dismiss, 2000);
+      if (skipBtn) skipBtn.addEventListener('click', dismiss, { once: true });
+      overlay.addEventListener('click', (e) => {
+        if (e.target === overlay) dismiss();
+      });
+    });
   }
 
   registerPwa() {
@@ -380,7 +458,11 @@ class SoloLevelingApp {
     this.leaderboardError = null;
     try {
       const todayKey = encodeURIComponent(getLocalDateKey());
-      const res = await fetch(`/api/leaderboard?today=${todayKey}`, { cache: 'no-store' });
+      const voter = encodeURIComponent(this.voterId);
+      const res = await fetch(`/api/leaderboard?today=${todayKey}&voter=${voter}`, {
+        cache: 'no-store',
+        headers: this._authHeaders(),
+      });
       if (!res.ok) {
         this.leaderboardError = `Server returned HTTP ${res.status}`;
         this.renderLeaderboard();
@@ -483,9 +565,10 @@ class SoloLevelingApp {
         const lvl = getLevelInfo(totalExp).level;
         const isMe = myId && entry.syncId === myId;
         const topClass = pos === 1 ? 'top-1' : pos === 2 ? 'top-2' : pos === 3 ? 'top-3' : '';
-        const avatarHtml = entry.avatar
-          ? `<img src="${escapeHtml(entry.avatar)}" alt="${escapeHtml(entry.hunterName)}" />`
-          : renderAnimeHunterFigure(rank, { mode: 'avatar' });
+        const avatarHtml = renderAvatarMarkup(entry.avatar, rank, entry.hunterName, 46);
+        const pinHtml = isValidBadgeId(entry.equippedPin)
+          ? `<span class="lb-pin-slot" title="${escapeHtml(getBadgeMeta(entry.equippedPin)?.name || '')}">${renderBadgeSvg(entry.equippedPin, 20)}</span>`
+          : '';
 
         const periodTag =
           this.leaderboardPeriod === 'weekly'
@@ -494,13 +577,33 @@ class SoloLevelingApp {
               ? 'THIS MONTH'
               : 'TOTAL EXP';
 
+        const reactionsObj = entry.reactions || {};
+        const myReactions = Array.isArray(entry.myReactions) ? entry.myReactions : [];
+        const reactionsHtml = REACTION_BADGE_IDS.map((bid) => {
+          const count = Number(reactionsObj[bid] || 0);
+          const reacted = myReactions.includes(bid);
+          const meta = getBadgeMeta(bid);
+          return `
+            <button
+              class="lb-react-chip ${reacted ? 'is-reacted' : ''}"
+              type="button"
+              data-lb-react="${escapeHtml(entry.syncId)}::${escapeHtml(bid)}"
+              title="React with ${escapeHtml(meta?.name || bid)}"
+            >
+              ${renderBadgeSvg(bid, 16)}
+              <span>${count > 0 ? count : meta?.name || bid}</span>
+            </button>
+          `;
+        }).join('');
+
         return `
           <div class="lb-row ${isMe ? 'is-me' : ''}">
             <span class="lb-pos ${topClass}">#${pos}</span>
             <div class="lb-avatar">${avatarHtml}</div>
             <div class="lb-info">
-              <div class="lb-name">
-                ${escapeHtml(entry.hunterName)}${isMe ? ' (YOU)' : ''}
+              <div class="lb-name" style="display:flex;align-items:center;gap:6px;">
+                ${pinHtml}
+                <span>${escapeHtml(entry.hunterName)}${isMe ? ' (YOU)' : ''}</span>
                 <span class="lb-handle">@${escapeHtml(entry.syncId)}</span>
               </div>
               <div class="lb-rank-sub">
@@ -513,10 +616,34 @@ class SoloLevelingApp {
               ${periodExp.toLocaleString()} EXP
               <span class="lb-exp-sub">${this.leaderboardPeriod === 'all' ? periodTag : `${periodTag} • Total ${totalExp.toLocaleString()}`}</span>
             </div>
+            <div class="lb-reactions-bar">
+              ${reactionsHtml}
+            </div>
           </div>
         `;
       })
       .join('');
+  }
+
+  async toggleLeaderboardReaction(targetSyncId, badgeId) {
+    try {
+      const res = await fetch('/api/leaderboard/react', {
+        method: 'POST',
+        headers: this._authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ targetSyncId, badgeId, voterId: this.voterId }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) return;
+      const target = this.leaderboardEntries.find((e) => e.syncId === data.targetSyncId);
+      if (target) {
+        target.reactions = data.reactions || {};
+        target.myReactions = data.myReactions || [];
+      }
+      systemAudio.playTick();
+      this.renderLeaderboard();
+    } catch {
+      // ignore transient error
+    }
   }
 
   openSyncModal() {
@@ -678,13 +805,25 @@ class SoloLevelingApp {
   renderGateAvatarPreview() {
     const box = document.getElementById('gate-avatar-preview');
     const clearBtn = document.getElementById('gate-avatar-clear');
-    if (!box) return;
-    if (this.gatePendingAvatar) {
-      box.innerHTML = `<img src="${escapeHtml(this.gatePendingAvatar)}" alt="Selected Avatar" />`;
-      if (clearBtn) clearBtn.hidden = false;
-    } else {
-      box.innerHTML = renderAnimeHunterFigure(HUNTER_RANKS[0], { mode: 'avatar' });
-      if (clearBtn) clearBtn.hidden = true;
+    const presetsEl = document.getElementById('gate-avatar-presets');
+    if (box) {
+      box.innerHTML = renderAvatarMarkup(this.gatePendingAvatar, HUNTER_RANKS[0], 'Selected Avatar', 48);
+    }
+    if (clearBtn) clearBtn.hidden = !this.gatePendingAvatar;
+    if (presetsEl) {
+      presetsEl.innerHTML = BADGE_PRESETS.map(
+        (b) => `
+        <button
+          class="badge-pick-btn ${this.gatePendingAvatar === `preset:${b.id}` ? 'is-active' : ''}"
+          type="button"
+          data-gate-preset="preset:${escapeHtml(b.id)}"
+          title="${escapeHtml(b.name)}"
+        >
+          ${renderBadgeSvg(b.id, 30)}
+          <span>${escapeHtml(b.name)}</span>
+        </button>
+      `
+      ).join('');
     }
   }
 
@@ -839,6 +978,7 @@ class SoloLevelingApp {
         if (Array.isArray(q.items)) {
           q.items.forEach((item) => {
             item.done = false;
+            item.progress = 0;
           });
         }
       }
@@ -926,7 +1066,12 @@ class SoloLevelingApp {
       this.state.availableStatPoints = (this.state.availableStatPoints || 0) + gainedPts;
       this.state.highestLevelReached = newLevel;
       this.addLog('rank', `LEVEL UP! Reached Lv.${newLevel} (+${gainedPts} Stat Points available).`);
-      this.showToast('LEVEL UP!', `Reached Level ${newLevel}! +${gainedPts} Attribute Points awarded.`, 'gold');
+      this.showToast(
+        'NOTIFICATION',
+        `Reached Level ${newLevel}! +${gainedPts} Ability Points awarded.`,
+        'gold',
+        { levelUpCount: Math.min(4, levelsGained) }
+      );
     }
 
     if (reason) {
@@ -1017,6 +1162,7 @@ class SoloLevelingApp {
       if (Array.isArray(q.items) && q.items.length > 0) {
         q.items.forEach((item) => {
           item.done = true;
+          item.progress = Math.max(1, Number(item.target) || 1);
         });
       }
       q.progressToday = q.targetCount || 1;
@@ -1029,7 +1175,7 @@ class SoloLevelingApp {
         kind: 'quest',
       });
       systemAudio.playQuestComplete();
-      this.showToast('QUEST CLEARED', `${q.title} (+${q.exp} EXP)`);
+      this.showToast('NOTIFICATION', `Quest Cleared: ${q.title} (+${q.exp} EXP)`);
       this._checkDailyAllClearBonus();
     } else {
       const refund = q.expAwardedToday || q.exp;
@@ -1037,6 +1183,7 @@ class SoloLevelingApp {
       if (Array.isArray(q.items) && q.items.length > 0) {
         q.items.forEach((item) => {
           item.done = false;
+          item.progress = 0;
         });
       }
       q.progressToday = 0;
@@ -1060,8 +1207,31 @@ class SoloLevelingApp {
     const sub = q.items.find((i) => i.id === itemId);
     if (!sub) return;
 
+    const target = Math.max(1, Number(sub.target) || 1);
     const wasCompleted = q.completedToday;
     sub.done = !sub.done;
+    sub.progress = sub.done ? target : 0;
+    this._syncDailyFromSubsets(q, wasCompleted);
+  }
+
+  stepDailySubsetProgress(questId, itemId, delta) {
+    const q = this.state.dailyQuests.find((item) => item.id === questId);
+    if (!q || !Array.isArray(q.items)) return;
+    const sub = q.items.find((i) => i.id === itemId);
+    if (!sub) return;
+
+    const target = Math.max(1, Number(sub.target) || 1);
+    const cur = Number(sub.progress) || (sub.done ? target : 0);
+    const next = Math.min(target, Math.max(0, cur + delta));
+    if (next === cur) return;
+
+    const wasCompleted = q.completedToday;
+    sub.progress = next;
+    sub.done = next >= target;
+    this._syncDailyFromSubsets(q, wasCompleted);
+  }
+
+  _syncDailyFromSubsets(q, wasCompleted) {
     const allDone = q.items.length > 0 && q.items.every((i) => i.done);
 
     if (allDone && !wasCompleted) {
@@ -1074,7 +1244,7 @@ class SoloLevelingApp {
         kind: 'quest',
       });
       systemAudio.playQuestComplete();
-      this.showToast('QUEST CLEARED', `${q.title} (+${q.exp} EXP)`);
+      this.showToast('NOTIFICATION', `Quest Cleared: ${q.title} (+${q.exp} EXP)`);
       this._checkDailyAllClearBonus();
     } else if (!allDone && wasCompleted) {
       const refund = q.expAwardedToday || q.exp;
@@ -1092,6 +1262,66 @@ class SoloLevelingApp {
       this.schedulePersist();
     }
 
+    this.renderAll();
+  }
+
+  addInlineSubset(kind, questId, title, target = 1) {
+    const cleanTitle = String(title || '').trim();
+    if (!cleanTitle) return;
+    const cleanTarget = Math.max(1, Number(target) || 1);
+
+    if (kind === 'daily') {
+      const q = this.state.dailyQuests.find((item) => item.id === questId);
+      if (!q) return;
+      if (!Array.isArray(q.items)) q.items = [];
+      q.items.push({ id: uid('di'), title: cleanTitle, target: cleanTarget, progress: 0, done: false });
+      this.expandedIds.add(questId);
+      this.showToast('NOTIFICATION', `Subset added to "${q.title}".`);
+    } else {
+      const b = this.state.bossQuests.find((item) => item.id === questId);
+      if (!b) return;
+      if (!Array.isArray(b.milestones)) b.milestones = [];
+      b.milestones.push({ id: uid('ms'), title: cleanTitle, done: false });
+      this.expandedIds.add(questId);
+      this.showToast('NOTIFICATION', `Boss subset added to "${b.title}".`, 'boss');
+    }
+    systemAudio.playTick();
+    this.schedulePersist();
+    this.renderAll();
+  }
+
+  deleteSubsetItem(kind, questId, itemId) {
+    if (kind === 'daily') {
+      const q = this.state.dailyQuests.find((item) => item.id === questId);
+      if (!q || !Array.isArray(q.items)) return;
+      q.items = q.items.filter((i) => i.id !== itemId);
+    } else {
+      const b = this.state.bossQuests.find((item) => item.id === questId);
+      if (!b || !Array.isArray(b.milestones)) return;
+      b.milestones = b.milestones.filter((m) => m.id !== itemId);
+    }
+    systemAudio.playTick();
+    this.schedulePersist();
+    this.renderAll();
+  }
+
+  toggleQuestPin(kind, questId) {
+    const list = kind === 'daily' ? this.state.dailyQuests : this.state.bossQuests;
+    const item = list.find((x) => x.id === questId);
+    if (!item) return;
+    item.pinned = !item.pinned;
+    systemAudio.playTick();
+    this.schedulePersist();
+    this.renderAll();
+  }
+
+  setQuestStamp(kind, questId, badgeId) {
+    const list = kind === 'daily' ? this.state.dailyQuests : this.state.bossQuests;
+    const item = list.find((x) => x.id === questId);
+    if (!item) return;
+    item.reactionBadge = item.reactionBadge === badgeId ? null : badgeId;
+    systemAudio.playTick();
+    this.schedulePersist();
     this.renderAll();
   }
 
@@ -1367,11 +1597,22 @@ class SoloLevelingApp {
     const rank = rankProg.current;
     const levelInfo = getLevelInfo(this.state.exp);
 
-    const avatarHtml = this.state.customAvatar
-      ? `<img src="${escapeHtml(this.state.customAvatar)}" alt="${escapeHtml(this.state.hunterName)}" />`
-      : renderAnimeHunterFigure(rank, { mode: 'avatar' });
-
-    document.getElementById('topbar-avatar-frame').innerHTML = avatarHtml;
+    document.getElementById('topbar-avatar-frame').innerHTML = renderAvatarMarkup(
+      this.state.customAvatar,
+      rank,
+      this.state.hunterName,
+      46
+    );
+    const topPin = document.getElementById('topbar-pin-slot');
+    if (topPin) {
+      if (isValidBadgeId(this.state.equippedPin)) {
+        topPin.hidden = false;
+        topPin.innerHTML = renderBadgeSvg(this.state.equippedPin, 18);
+      } else {
+        topPin.hidden = true;
+        topPin.innerHTML = '';
+      }
+    }
     document.getElementById('topbar-hunter-name').textContent = this.state.hunterName;
     document.getElementById('topbar-level-pill').textContent = `LV.${String(levelInfo.level).padStart(2, '0')}`;
     document.getElementById('topbar-rank-badge').textContent = rank.shortLabel;
@@ -1389,17 +1630,70 @@ class SoloLevelingApp {
     // Solid Anime Hunter Figure showing visual power
     document.getElementById('profile-figure-stage').innerHTML = renderAnimeHunterFigure(rank, { mode: 'full' });
 
-    // Custom uploaded avatar preview bar
+    // Custom uploaded / preset avatar preview bar
     const previewEl = document.getElementById('profile-custom-preview');
     const clearAvatarBtn = document.getElementById('btn-clear-avatar');
     if (previewEl) {
-      previewEl.innerHTML = this.state.customAvatar
-        ? `<img src="${escapeHtml(this.state.customAvatar)}" alt="Uploaded Profile" />`
-        : renderAnimeHunterFigure(rank, { mode: 'avatar' });
+      previewEl.innerHTML = renderAvatarMarkup(this.state.customAvatar, rank, this.state.hunterName, 48);
     }
     if (clearAvatarBtn) {
       clearAvatarBtn.hidden = !this.state.customAvatar;
     }
+
+    // Face Presets & Pin Presets in Profile
+    const facePresetsEl = document.getElementById('profile-face-presets');
+    if (facePresetsEl) {
+      facePresetsEl.innerHTML = BADGE_PRESETS.map(
+        (b) => `
+        <button
+          class="badge-pick-btn ${this.state.customAvatar === `preset:${b.id}` ? 'is-active' : ''}"
+          type="button"
+          data-profile-face="preset:${escapeHtml(b.id)}"
+          title="Use ${escapeHtml(b.name)} as Face"
+        >
+          ${renderBadgeSvg(b.id, 30)}
+          <span>${escapeHtml(b.name)}</span>
+        </button>
+      `
+      ).join('');
+    }
+
+    const pinPresetsEl = document.getElementById('profile-pin-presets');
+    const clearPinBtn = document.getElementById('btn-clear-pin');
+    if (pinPresetsEl) {
+      pinPresetsEl.innerHTML = BADGE_PRESETS.map(
+        (b) => `
+        <button
+          class="badge-pick-btn ${this.state.equippedPin === b.id ? 'is-active' : ''}"
+          type="button"
+          data-profile-pin="${escapeHtml(b.id)}"
+          title="Pin ${escapeHtml(b.name)} Emblem"
+        >
+          ${renderBadgeSvg(b.id, 30)}
+          <span>${escapeHtml(b.name)}</span>
+        </button>
+      `
+      ).join('');
+    }
+    if (clearPinBtn) {
+      clearPinBtn.hidden = !isValidBadgeId(this.state.equippedPin);
+    }
+
+    // Status Holographic Frame Aura (Auto by Rank or User Choice: cyan / violet / crimson)
+    const auraMode = this.state.statusAura || 'auto';
+    const resolvedAura =
+      auraMode === 'auto'
+        ? rank.index >= 8
+          ? 'crimson'
+          : rank.index >= 4
+            ? 'violet'
+            : 'cyan'
+        : auraMode;
+    const statusWindow = document.getElementById('status-holo-window');
+    if (statusWindow) statusWindow.dataset.statusAura = resolvedAura;
+    document.querySelectorAll('#status-theme-switcher .aura-pill').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.statusAura === auraMode);
+    });
 
     const statSum = Object.values(this.state.stats).reduce((acc, v) => acc + Number(v || 0), 0);
     const combatPower = Math.round(statSum * 3 + levelInfo.level * 25 + rank.index * 240);
@@ -1411,6 +1705,21 @@ class SoloLevelingApp {
     document.getElementById('hunter-rank-badge').textContent = rank.shortLabel;
     document.getElementById('hunter-rank-class').textContent = rank.classification;
     document.getElementById('profile-rank-lore').textContent = rank.lore;
+
+    const statusPin = document.getElementById('status-pin-slot');
+    if (statusPin) {
+      if (isValidBadgeId(this.state.equippedPin)) {
+        statusPin.hidden = false;
+        statusPin.innerHTML = renderBadgeSvg(this.state.equippedPin, 22);
+      } else {
+        statusPin.hidden = true;
+        statusPin.innerHTML = '';
+      }
+    }
+    const statusJob = document.getElementById('status-job-value');
+    if (statusJob) statusJob.textContent = `${rank.shortLabel} • ${rank.classification}`;
+    const statusTitle = document.getElementById('status-title-value');
+    if (statusTitle) statusTitle.textContent = rank.title;
 
     document.getElementById('hunter-level').textContent = String(levelInfo.level).padStart(2, '0');
     document.getElementById('hunter-total-exp').textContent = this.state.exp.toLocaleString();
@@ -1437,6 +1746,7 @@ class SoloLevelingApp {
 
     const totalDailies = this.state.dailyQuests.length;
     const doneDailies = this.state.dailyQuests.filter((q) => q.completedToday).length;
+    const pendingDailies = Math.max(0, totalDailies - doneDailies);
     const maxHp = 100 + levelInfo.level * 15 + (this.state.stats.VIT - 10) * 5;
     const hpRatio = totalDailies === 0 ? 1 : 0.45 + 0.55 * (doneDailies / totalDailies);
     document.getElementById('hp-value').textContent = `${Math.round(maxHp * hpRatio)} / ${maxHp}`;
@@ -1448,22 +1758,30 @@ class SoloLevelingApp {
     document.getElementById('mp-value').textContent = `${Math.round(maxMp * mpRatio)} / ${maxMp}`;
     document.getElementById('mp-fill').style.width = `${Math.round(mpRatio * 100)}%`;
 
+    const fatigueEl = document.getElementById('hunter-fatigue-val');
+    if (fatigueEl) fatigueEl.textContent = String(pendingDailies * 12);
+
     const availPts = this.state.availableStatPoints || 0;
     const ptsPill = document.getElementById('stat-points-pill');
     ptsPill.classList.toggle('is-zero', availPts <= 0);
     document.getElementById('available-stat-points').textContent = String(availPts);
 
-    document.getElementById('stats-grid').innerHTML = Object.values(STAT_META)
-      .map((meta) => {
+    const statIcons = { STR: '⚔', VIT: '♥', AGI: '⚡', INT: '◈', PER: '◎' };
+    const orderedKeys = ['STR', 'VIT', 'AGI', 'INT', 'PER'];
+    const rankBonus = rank.index * 5;
+    document.getElementById('stats-grid').innerHTML = orderedKeys
+      .map((key) => {
+        const meta = STAT_META[key];
         const val = this.state.stats[meta.key] ?? 10;
+        const bonusHtml = rankBonus > 0 ? `<span class="stat-bonus-tag">(+${rankBonus})</span>` : '';
         return `
           <div class="stat-row" title="${escapeHtml(meta.description)}">
-            <span class="stat-code" style="color:${meta.color}">${meta.key}</span>
+            <span class="stat-code" style="color:${meta.color}">${statIcons[key]} ${meta.key}</span>
             <div>
               <span class="stat-name">${meta.name}</span>
               <span class="stat-tag">${meta.tag}</span>
             </div>
-            <span class="stat-value">${val}</span>
+            <span class="stat-value">${val}${bonusHtml}</span>
             <button
               class="stat-plus-btn"
               type="button"
@@ -1501,11 +1819,13 @@ class SoloLevelingApp {
           : `Clear all for +${DAILY_CLEAR_BONUS_EXP} Bonus EXP`;
 
     if (total === 0) {
-      listEl.innerHTML = `<div class="empty-state-box">No daily tasks yet. Write your first daily task in the blue bar above.</div>`;
+      listEl.innerHTML = `<div class="empty-state-box">No daily tasks yet. Write your first daily task in the blue bar above, or tap + SUBSETS to attach steps.</div>`;
       return;
     }
 
-    listEl.innerHTML = this.state.dailyQuests
+    const orderedDailies = [...this.state.dailyQuests].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
+
+    listEl.innerHTML = orderedDailies
       .map((q) => {
         const tier = DAILY_TIERS[q.tier] || DAILY_TIERS.D;
         const items = Array.isArray(q.items) ? q.items : [];
@@ -1515,6 +1835,18 @@ class SoloLevelingApp {
         const progress = Math.min(target, q.progressToday || 0);
         const hasCounter = target > 1;
         const expanded = this.expandedIds.has(q.id);
+        const stampHtml = isValidBadgeId(q.reactionBadge) ? renderBadgeSvg(q.reactionBadge, 20) : '';
+
+        const stampsPicker = REACTION_BADGE_IDS.map(
+          (bid) => `
+          <button
+            class="stamp-btn ${q.reactionBadge === bid ? 'is-active' : ''}"
+            type="button"
+            data-quest-stamp="daily::${escapeHtml(q.id)}::${escapeHtml(bid)}"
+            title="Stamp with ${escapeHtml(getBadgeMeta(bid)?.name || bid)}"
+          >${renderBadgeSvg(bid, 20)}</button>
+        `
+        ).join('');
 
         return `
           <article class="quest-card ${q.completedToday ? 'is-completed' : ''} ${expanded ? 'is-expanded' : ''}">
@@ -1532,7 +1864,11 @@ class SoloLevelingApp {
                 data-expand-item="${escapeHtml(q.id)}"
                 aria-expanded="${expanded ? 'true' : 'false'}"
               >
-                <span class="quest-title">${escapeHtml(q.title)}</span>
+                <span style="display:inline-flex;align-items:center;gap:7px;min-width:0;">
+                  ${q.pinned ? `<span title="Pinned Quest">📌</span>` : ''}
+                  ${stampHtml}
+                  <span class="quest-title">${escapeHtml(q.title)}</span>
+                </span>
                 <span class="quest-expand-caret">▾</span>
               </button>
 
@@ -1554,28 +1890,61 @@ class SoloLevelingApp {
             </div>
 
             <div class="quest-details-drawer" ${expanded ? '' : 'hidden'}>
+              <div class="quest-goal-heading">GOAL</div>
               ${
                 totalItems > 0
                   ? `
                 <div class="daily-items-list">
                   ${items
-                    .map(
-                      (item) => `
-                    <button
-                      class="daily-item-btn ${item.done ? 'is-done' : ''}"
-                      type="button"
-                      data-toggle-daily-item="${escapeHtml(q.id)}::${escapeHtml(item.id)}"
-                    >
-                      <span class="daily-item-box">${item.done ? '✓' : ''}</span>
-                      <span>${escapeHtml(item.title)}</span>
-                    </button>
-                  `
-                    )
+                    .map((item) => {
+                      const subTarget = Math.max(1, Number(item.target) || 1);
+                      const subProg = item.done ? subTarget : Math.min(subTarget, Number(item.progress) || 0);
+                      return `
+                        <div class="daily-item-row">
+                          <button
+                            class="daily-item-btn ${item.done ? 'is-done' : ''}"
+                            type="button"
+                            data-toggle-daily-item="${escapeHtml(q.id)}::${escapeHtml(item.id)}"
+                          >
+                            <span class="daily-item-box">${item.done ? '✓' : ''}</span>
+                            <span style="flex:1">${escapeHtml(item.title)}</span>
+                            ${
+                              subTarget > 1
+                                ? `<span class="mono-num" style="color:var(--sys-cyan);font-size:0.74rem">[${subProg}/${subTarget}]</span>`
+                                : ''
+                            }
+                          </button>
+                          <div class="daily-item-controls">
+                            ${
+                              subTarget > 1
+                                ? `
+                              <button class="rep-step-btn" type="button" data-step-sub="daily::${escapeHtml(q.id)}::${escapeHtml(item.id)}" data-delta="-1">−</button>
+                              <button class="rep-step-btn" type="button" data-step-sub="daily::${escapeHtml(q.id)}::${escapeHtml(item.id)}" data-delta="1">+</button>
+                            `
+                                : ''
+                            }
+                            <button class="inline-sub-del" type="button" data-del-sub="daily::${escapeHtml(q.id)}::${escapeHtml(item.id)}" title="Remove subset">✕</button>
+                          </div>
+                        </div>
+                      `;
+                    })
                     .join('')}
                 </div>
               `
                   : ''
               }
+
+              <form class="inline-subset-form" data-inline-sub-form="daily::${escapeHtml(q.id)}">
+                <input class="sys-input" type="text" maxlength="80" placeholder="+ Add subset item..." required />
+                <input class="sys-input mono-num" type="number" min="1" max="9999" value="1" title="Goal count" />
+                <button class="sys-btn primary" type="submit">+ SUBSET</button>
+              </form>
+
+              <div class="quest-stamp-row">
+                <div class="quest-badge-stamps">${stampsPicker}</div>
+                <button class="icon-action-btn" type="button" data-pin-quest="daily::${escapeHtml(q.id)}">${q.pinned ? '📌 UNPIN' : '📌 PIN'}</button>
+              </div>
+
               <div class="quest-tags">
                 <span class="tag-pill" style="color:${tier.color}">${tier.label}</span>
                 <span class="tag-pill repeat">REPEATS DAILY</span>
@@ -1595,11 +1964,13 @@ class SoloLevelingApp {
   renderBossQuests() {
     const listEl = document.getElementById('boss-quest-list');
     if (this.state.bossQuests.length === 0) {
-      listEl.innerHTML = `<div class="empty-state-box">No boss tasks yet. Add a weekly or big boss goal above.</div>`;
+      listEl.innerHTML = `<div class="empty-state-box">No boss tasks yet. Add a weekly or big boss goal above, with optional + SUBSETS.</div>`;
       return;
     }
 
-    listEl.innerHTML = this.state.bossQuests
+    const orderedBosses = [...this.state.bossQuests].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
+
+    listEl.innerHTML = orderedBosses
       .map((b) => {
         const tier = BOSS_TIERS[b.tier] || BOSS_TIERS.B;
         const milestones = Array.isArray(b.milestones) ? b.milestones : [];
@@ -1611,6 +1982,17 @@ class SoloLevelingApp {
             ? Math.max(0, Math.round(((totalMs - doneMs) / totalMs) * 100))
             : 100;
         const expanded = this.expandedIds.has(b.id);
+        const stampHtml = isValidBadgeId(b.reactionBadge) ? renderBadgeSvg(b.reactionBadge, 20) : '';
+        const stampsPicker = REACTION_BADGE_IDS.map(
+          (bid) => `
+          <button
+            class="stamp-btn ${b.reactionBadge === bid ? 'is-active' : ''}"
+            type="button"
+            data-quest-stamp="boss::${escapeHtml(b.id)}::${escapeHtml(bid)}"
+            title="Stamp with ${escapeHtml(getBadgeMeta(bid)?.name || bid)}"
+          >${renderBadgeSvg(bid, 20)}</button>
+        `
+        ).join('');
 
         return `
           <article class="boss-card ${b.completed ? 'is-slain' : ''} ${expanded ? 'is-expanded' : ''}">
@@ -1621,7 +2003,11 @@ class SoloLevelingApp {
               aria-expanded="${expanded ? 'true' : 'false'}"
             >
               <div class="boss-summary-left">
-                <h3 class="boss-title-text">${escapeHtml(b.title)}</h3>
+                <h3 class="boss-title-text" style="display:flex;align-items:center;gap:6px;">
+                  ${b.pinned ? `<span>📌</span>` : ''}
+                  ${stampHtml}
+                  <span>${escapeHtml(b.title)}</span>
+                </h3>
                 <div class="boss-mini-hp-line">
                   <div class="boss-mini-track">
                     <div class="boss-hp-fill" style="width:${hpRemainingPct}%"></div>
@@ -1630,6 +2016,7 @@ class SoloLevelingApp {
                 </div>
               </div>
               <div class="boss-summary-right">
+                ${totalMs > 0 ? `<span class="tag-pill">${doneMs}/${totalMs}</span>` : ''}
                 <span class="boss-exp-pill">+${b.exp} EXP</span>
                 <span class="quest-expand-caret">▾</span>
               </div>
@@ -1649,14 +2036,17 @@ class SoloLevelingApp {
                   ${milestones
                     .map(
                       (m) => `
-                    <button
-                      class="milestone-item ${m.done ? 'is-done' : ''}"
-                      type="button"
-                      data-toggle-milestone="${escapeHtml(b.id)}::${escapeHtml(m.id)}"
-                    >
-                      <span class="milestone-box">${m.done ? '✓' : ''}</span>
-                      <span>${escapeHtml(m.title)}</span>
-                    </button>
+                    <div class="daily-item-row">
+                      <button
+                        class="milestone-item ${m.done ? 'is-done' : ''}"
+                        type="button"
+                        data-toggle-milestone="${escapeHtml(b.id)}::${escapeHtml(m.id)}"
+                      >
+                        <span class="milestone-box">${m.done ? '✓' : ''}</span>
+                        <span>${escapeHtml(m.title)}</span>
+                      </button>
+                      <button class="inline-sub-del" type="button" data-del-sub="boss::${escapeHtml(b.id)}::${escapeHtml(m.id)}" title="Remove subset">✕</button>
+                    </div>
                   `
                     )
                     .join('')}
@@ -1664,6 +2054,17 @@ class SoloLevelingApp {
               `
                   : ''
               }
+
+              <form class="inline-subset-form" data-inline-sub-form="boss::${escapeHtml(b.id)}">
+                <input class="sys-input" type="text" maxlength="90" placeholder="+ Add boss subset phase..." required />
+                <input type="hidden" value="1" />
+                <button class="sys-btn boss-btn" type="submit">+ SUBSET</button>
+              </form>
+
+              <div class="quest-stamp-row">
+                <div class="quest-badge-stamps">${stampsPicker}</div>
+                <button class="icon-action-btn" type="button" data-pin-quest="boss::${escapeHtml(b.id)}">${b.pinned ? '📌 UNPIN' : '📌 PIN'}</button>
+              </div>
 
               <div class="boss-card-footer">
                 <div class="drawer-actions">
@@ -1792,7 +2193,7 @@ class SoloLevelingApp {
 
     document.getElementById('qm-kind').value = kind;
     document.getElementById('qm-id').value = editId || '';
-    document.getElementById('quest-modal-kicker').textContent = isBoss ? '[ BOSS ]' : '[ DAILY QUEST ]';
+    document.getElementById('quest-modal-kicker').textContent = isBoss ? '[ BOSS ]' : '[ QUEST INFO ]';
     document.getElementById('quest-modal-title').textContent = editId
       ? isBoss
         ? 'CHANGE BOSS'
@@ -1802,6 +2203,7 @@ class SoloLevelingApp {
         : 'ADD DAILY QUEST';
 
     document.getElementById('qm-boss-repeat-group').hidden = !isBoss;
+    document.getElementById('qm-subset-target').hidden = isBoss;
 
     if (editId) {
       const collection = isBoss ? this.state.bossQuests : this.state.dailyQuests;
@@ -1812,9 +2214,20 @@ class SoloLevelingApp {
         document.getElementById('qm-exp').value = item.exp;
         if (isBoss) {
           document.getElementById('qm-boss-repeat').value = item.repeatWeekly ? 'weekly' : 'once';
-          document.getElementById('qm-items').value = (item.milestones || []).map((m) => m.title).join('\n');
+          this.modalSubsets = (item.milestones || []).map((m) => ({
+            id: m.id,
+            title: m.title,
+            target: 1,
+            done: Boolean(m.done),
+          }));
         } else {
-          document.getElementById('qm-items').value = (item.items || []).map((i) => i.title).join('\n');
+          this.modalSubsets = (item.items || []).map((i) => ({
+            id: i.id,
+            title: i.title,
+            target: Math.max(1, Number(i.target) || 1),
+            progress: Number(i.progress) || 0,
+            done: Boolean(i.done),
+          }));
         }
       }
     } else {
@@ -1823,11 +2236,52 @@ class SoloLevelingApp {
       document.getElementById('qm-tier').value = defaultTier;
       document.getElementById('qm-exp').value = tiers[defaultTier].exp;
       document.getElementById('qm-boss-repeat').value = 'weekly';
-      document.getElementById('qm-items').value = '';
+      this.modalSubsets = [];
     }
 
+    document.getElementById('qm-items').value = '';
+    document.getElementById('qm-subset-input').value = '';
+    document.getElementById('qm-subset-target').value = '1';
+    this.renderModalSubsets();
     modal.hidden = false;
     document.getElementById('qm-title').focus();
+  }
+
+  renderModalSubsets() {
+    const listEl = document.getElementById('qm-subsets-list');
+    if (!listEl) return;
+    if (this.modalSubsets.length === 0) {
+      listEl.innerHTML = `<div style="font-size:0.74rem;color:var(--text-dim)">No subsets yet. Add steps above.</div>`;
+      return;
+    }
+    listEl.innerHTML = this.modalSubsets
+      .map(
+        (s, idx) => `
+      <div class="qm-subset-row">
+        <span>${escapeHtml(s.title)}${s.target > 1 ? ` <strong style="color:var(--sys-cyan)">[0/${s.target}]</strong>` : ''}</span>
+        <button type="button" data-del-modal-sub="${idx}" title="Remove subset">✕</button>
+      </div>
+    `
+      )
+      .join('');
+  }
+
+  renderDraftSubsets(kind) {
+    const arr = kind === 'daily' ? this.draftDailySubsets : this.draftBossSubsets;
+    const countEl = document.getElementById(kind === 'daily' ? 'quick-daily-subsets-count' : 'quick-boss-subsets-count');
+    const chipsEl = document.getElementById(kind === 'daily' ? 'quick-daily-subsets-chips' : 'quick-boss-subsets-chips');
+    if (countEl) countEl.textContent = `${arr.length} ${kind === 'daily' ? 'steps' : 'phases'}`;
+    if (!chipsEl) return;
+    chipsEl.innerHTML = arr
+      .map(
+        (s, idx) => `
+      <span class="subset-chip">
+        <span>${escapeHtml(s.title)}${s.target > 1 ? ` [0/${s.target}]` : ''}</span>
+        <button type="button" data-del-draft-sub="${kind}::${idx}" title="Remove">✕</button>
+      </span>
+    `
+      )
+      .join('');
   }
 
   handleQuestFormSubmit(e) {
@@ -1837,26 +2291,47 @@ class SoloLevelingApp {
     const title = document.getElementById('qm-title').value.trim();
     if (!title) return;
 
-    const tier = document.getElementById('qm-tier').value;
-    const exp = Math.max(5, Number(document.getElementById('qm-exp').value) || 25);
-    const rawLines = document
+    const pendingText = document.getElementById('qm-subset-input').value.trim();
+    if (pendingText) {
+      this.modalSubsets.push({
+        id: uid(kind === 'daily' ? 'di' : 'ms'),
+        title: pendingText,
+        target: Math.max(1, Number(document.getElementById('qm-subset-target').value) || 1),
+        progress: 0,
+        done: false,
+      });
+    }
+
+    const extraLines = document
       .getElementById('qm-items')
       .value.split('\n')
       .map((s) => s.trim())
-      .filter(Boolean);
+      .filter(Boolean)
+      .map((line) => ({
+        id: uid(kind === 'daily' ? 'di' : 'ms'),
+        title: line,
+        target: 1,
+        progress: 0,
+        done: false,
+      }));
+
+    const combinedSubsets = [...this.modalSubsets, ...extraLines];
+    const tier = document.getElementById('qm-tier').value;
+    const exp = Math.max(5, Number(document.getElementById('qm-exp').value) || 25);
 
     if (kind === 'daily') {
       if (editId) {
         const q = this.state.dailyQuests.find((x) => x.id === editId);
         if (q) {
-          const oldMap = new Map((q.items || []).map((i) => [i.title, i.done]));
           q.title = title;
           q.tier = tier;
           q.exp = exp;
-          q.items = rawLines.map((line) => ({
-            id: uid('di'),
-            title: line,
-            done: oldMap.get(line) || false,
+          q.items = combinedSubsets.map((s) => ({
+            id: s.id || uid('di'),
+            title: s.title,
+            target: Math.max(1, Number(s.target) || 1),
+            progress: Number(s.progress) || 0,
+            done: Boolean(s.done),
           }));
         }
       } else {
@@ -1865,9 +2340,11 @@ class SoloLevelingApp {
           title,
           tier,
           exp,
-          items: rawLines.map((line) => ({
+          items: combinedSubsets.map((s) => ({
             id: uid('di'),
-            title: line,
+            title: s.title,
+            target: Math.max(1, Number(s.target) || 1),
+            progress: 0,
             done: false,
           })),
           targetCount: 1,
@@ -1877,22 +2354,21 @@ class SoloLevelingApp {
           totalCompletions: 0,
         });
       }
-      this.showToast('DAILY SAVED', `${title} (+${exp} EXP)`);
+      this.showToast('NOTIFICATION', `Daily Saved: ${title} (+${exp} EXP)`);
     } else {
       const repeatWeekly = document.getElementById('qm-boss-repeat').value === 'weekly';
 
       if (editId) {
         const b = this.state.bossQuests.find((x) => x.id === editId);
         if (b) {
-          const oldMap = new Map((b.milestones || []).map((m) => [m.title, m.done]));
           b.title = title;
           b.tier = tier;
           b.exp = exp;
           b.repeatWeekly = repeatWeekly;
-          b.milestones = rawLines.map((line) => ({
-            id: uid('ms'),
-            title: line,
-            done: oldMap.get(line) || false,
+          b.milestones = combinedSubsets.map((s) => ({
+            id: s.id || uid('ms'),
+            title: s.title,
+            done: Boolean(s.done),
           }));
         }
       } else {
@@ -1905,14 +2381,14 @@ class SoloLevelingApp {
           completed: false,
           expAwarded: 0,
           totalSlays: 0,
-          milestones: rawLines.map((line) => ({
+          milestones: combinedSubsets.map((s) => ({
             id: uid('ms'),
-            title: line,
+            title: s.title,
             done: false,
           })),
         });
       }
-      this.showToast('BOSS SAVED', `${title} (+${exp} EXP)`, 'boss');
+      this.showToast('NOTIFICATION', `Boss Saved: ${title} (+${exp} EXP)`, 'boss');
     }
 
     systemAudio.playTick();
@@ -1947,13 +2423,21 @@ class SoloLevelingApp {
     document.getElementById('ascension-overlay').hidden = false;
   }
 
-  showToast(head, message, variant = '') {
+  showToast(head, message, variant = '', { levelUpCount = 0 } = {}) {
     const container = document.getElementById('system-toasts');
     if (!container) return;
     const el = document.createElement('div');
     el.className = `sys-toast ${variant}`;
+    const levelStack =
+      levelUpCount > 0
+        ? `<div class="sys-toast-levelup-stack">${Array.from(
+            { length: Math.min(4, levelUpCount) },
+            () => '<div>Leveled up!</div>'
+          ).join('')}</div>`
+        : '';
     el.innerHTML = `
       <div class="sys-toast-head">[ ! ] ${escapeHtml(head)}</div>
+      ${levelStack}
       <div class="sys-toast-msg">${escapeHtml(message)}</div>
     `;
     container.appendChild(el);
@@ -1962,7 +2446,7 @@ class SoloLevelingApp {
       el.style.transform = 'translateX(16px)';
       el.style.transition = 'all 0.25s ease';
       setTimeout(() => el.remove(), 260);
-    }, 3400);
+    }, 3600);
   }
 
   updateSoundButtonLabel() {
@@ -2057,7 +2541,33 @@ class SoloLevelingApp {
       this.switchView('ranks');
     });
 
-    // Quick Add Daily Form (Quest Name + EXP)
+    // Quick Add Daily Form (Quest Name + EXP + Subsets)
+    document.getElementById('btn-toggle-daily-subsets').addEventListener('click', () => {
+      const box = document.getElementById('quick-daily-subsets-box');
+      box.hidden = !box.hidden;
+      if (!box.hidden) document.getElementById('quick-daily-sub-input').focus();
+      systemAudio.playTick();
+    });
+    document.getElementById('btn-quick-daily-add-sub').addEventListener('click', () => {
+      const subIn = document.getElementById('quick-daily-sub-input');
+      const targetIn = document.getElementById('quick-daily-sub-target');
+      const title = subIn.value.trim();
+      if (!title) return;
+      this.draftDailySubsets.push({ title, target: Math.max(1, Number(targetIn.value) || 1) });
+      subIn.value = '';
+      targetIn.value = '1';
+      this.renderDraftSubsets('daily');
+      systemAudio.playTick();
+    });
+    document.getElementById('quick-daily-subsets-chips').addEventListener('click', (e) => {
+      const delBtn = e.target.closest('[data-del-draft-sub]');
+      if (!delBtn) return;
+      const [, idxStr] = delBtn.dataset.delDraftSub.split('::');
+      this.draftDailySubsets.splice(Number(idxStr), 1);
+      this.renderDraftSubsets('daily');
+      systemAudio.playTick();
+    });
+
     document.getElementById('quick-daily-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const input = document.getElementById('quick-daily-title');
@@ -2065,13 +2575,27 @@ class SoloLevelingApp {
       if (!title) return;
       const tier = document.getElementById('quick-daily-tier').value;
       const exp = (DAILY_TIERS[tier] || DAILY_TIERS.D).exp;
+      const pendingSub = document.getElementById('quick-daily-sub-input').value.trim();
+      if (pendingSub) {
+        this.draftDailySubsets.push({
+          title: pendingSub,
+          target: Math.max(1, Number(document.getElementById('quick-daily-sub-target').value) || 1),
+        });
+        document.getElementById('quick-daily-sub-input').value = '';
+      }
 
       this.state.dailyQuests.push({
         id: uid('daily'),
         title,
         tier,
         exp,
-        items: [],
+        items: this.draftDailySubsets.map((s) => ({
+          id: uid('di'),
+          title: s.title,
+          target: s.target,
+          progress: 0,
+          done: false,
+        })),
         targetCount: 1,
         progressToday: 0,
         completedToday: false,
@@ -2079,13 +2603,40 @@ class SoloLevelingApp {
         totalCompletions: 0,
       });
       input.value = '';
+      this.draftDailySubsets = [];
+      this.renderDraftSubsets('daily');
+      document.getElementById('quick-daily-subsets-box').hidden = true;
       systemAudio.playTick();
-      this.showToast('DAILY ADDED', `${title} (+${exp} EXP)`);
+      this.showToast('NOTIFICATION', `Daily Added: ${title} (+${exp} EXP)`);
       this.schedulePersist();
       this.renderAll();
     });
 
-    // Quick Add Boss Form (Boss Name + EXP)
+    // Quick Add Boss Form (Boss Name + EXP + Subsets)
+    document.getElementById('btn-toggle-boss-subsets').addEventListener('click', () => {
+      const box = document.getElementById('quick-boss-subsets-box');
+      box.hidden = !box.hidden;
+      if (!box.hidden) document.getElementById('quick-boss-sub-input').focus();
+      systemAudio.playTick();
+    });
+    document.getElementById('btn-quick-boss-add-sub').addEventListener('click', () => {
+      const subIn = document.getElementById('quick-boss-sub-input');
+      const title = subIn.value.trim();
+      if (!title) return;
+      this.draftBossSubsets.push({ title, target: 1 });
+      subIn.value = '';
+      this.renderDraftSubsets('boss');
+      systemAudio.playTick();
+    });
+    document.getElementById('quick-boss-subsets-chips').addEventListener('click', (e) => {
+      const delBtn = e.target.closest('[data-del-draft-sub]');
+      if (!delBtn) return;
+      const [, idxStr] = delBtn.dataset.delDraftSub.split('::');
+      this.draftBossSubsets.splice(Number(idxStr), 1);
+      this.renderDraftSubsets('boss');
+      systemAudio.playTick();
+    });
+
     document.getElementById('quick-boss-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const input = document.getElementById('quick-boss-title');
@@ -2093,6 +2644,11 @@ class SoloLevelingApp {
       if (!title) return;
       const tier = document.getElementById('quick-boss-tier').value;
       const exp = (BOSS_TIERS[tier] || BOSS_TIERS.B).exp;
+      const pendingSub = document.getElementById('quick-boss-sub-input').value.trim();
+      if (pendingSub) {
+        this.draftBossSubsets.push({ title: pendingSub, target: 1 });
+        document.getElementById('quick-boss-sub-input').value = '';
+      }
 
       this.state.bossQuests.push({
         id: uid('boss'),
@@ -2103,11 +2659,18 @@ class SoloLevelingApp {
         completed: false,
         expAwarded: 0,
         totalSlays: 0,
-        milestones: [],
+        milestones: this.draftBossSubsets.map((s) => ({
+          id: uid('ms'),
+          title: s.title,
+          done: false,
+        })),
       });
       input.value = '';
+      this.draftBossSubsets = [];
+      this.renderDraftSubsets('boss');
+      document.getElementById('quick-boss-subsets-box').hidden = true;
       systemAudio.playTick();
-      this.showToast('BOSS ADDED', `${title} (+${exp} EXP)`, 'boss');
+      this.showToast('NOTIFICATION', `Boss Added: ${title} (+${exp} EXP)`, 'boss');
       this.schedulePersist();
       this.renderAll();
     });
@@ -2138,12 +2701,51 @@ class SoloLevelingApp {
       this.renderGateAvatarPreview();
       systemAudio.playTick();
     });
+    document.getElementById('gate-avatar-presets').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-gate-preset]');
+      if (!btn) return;
+      this.gatePendingAvatar = btn.dataset.gatePreset;
+      this.renderGateAvatarPreview();
+      systemAudio.playTick();
+    });
     document.getElementById('btn-gate-offline').addEventListener('click', () => {
       document.getElementById('auth-gate-overlay').hidden = true;
       systemAudio.playTick();
     });
 
-    // Profile Picture Upload & Clear
+    // Profile Picture Upload, Preset Face, Pin & Status Frame Aura Switcher
+    document.getElementById('profile-face-presets').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-profile-face]');
+      if (!btn) return;
+      this.state.customAvatar = btn.dataset.profileFace;
+      systemAudio.playQuestComplete();
+      this.schedulePersist();
+      this.renderAll();
+      this.showToast('NOTIFICATION', 'Profile face updated.');
+    });
+    document.getElementById('profile-pin-presets').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-profile-pin]');
+      if (!btn) return;
+      this.state.equippedPin = btn.dataset.profilePin;
+      systemAudio.playTick();
+      this.schedulePersist();
+      this.renderAll();
+      this.showToast('NOTIFICATION', 'Equipped Hunter emblem pin.');
+    });
+    document.getElementById('btn-clear-pin').addEventListener('click', () => {
+      this.state.equippedPin = null;
+      systemAudio.playTick();
+      this.schedulePersist();
+      this.renderAll();
+    });
+    document.getElementById('status-theme-switcher').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-status-aura]');
+      if (!btn) return;
+      this.state.statusAura = btn.dataset.statusAura;
+      systemAudio.playTick();
+      this.schedulePersist();
+      this.renderProfileView();
+    });
     document.getElementById('input-avatar-upload').addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
@@ -2188,10 +2790,41 @@ class SoloLevelingApp {
         this.renderLeaderboard();
       });
     });
+    document.getElementById('leaderboard-list').addEventListener('click', (e) => {
+      const reactBtn = e.target.closest('[data-lb-react]');
+      if (!reactBtn) return;
+      const [targetSyncId, badgeId] = reactBtn.dataset.lbReact.split('::');
+      this.toggleLeaderboardReaction(targetSyncId, badgeId);
+    });
 
-    // Modal Openers
+    // Modal Openers & Modal Subsets Builder
     document.getElementById('btn-add-daily').addEventListener('click', () => this.openQuestModal('daily'));
     document.getElementById('btn-add-boss').addEventListener('click', () => this.openQuestModal('boss'));
+    document.getElementById('btn-qm-add-subset').addEventListener('click', () => {
+      const input = document.getElementById('qm-subset-input');
+      const targetIn = document.getElementById('qm-subset-target');
+      const title = input.value.trim();
+      if (!title) return;
+      this.modalSubsets.push({
+        id: uid('sub'),
+        title,
+        target: Math.max(1, Number(targetIn.value) || 1),
+        progress: 0,
+        done: false,
+      });
+      input.value = '';
+      targetIn.value = '1';
+      this.renderModalSubsets();
+      systemAudio.playTick();
+      input.focus();
+    });
+    document.getElementById('qm-subsets-list').addEventListener('click', (e) => {
+      const delBtn = e.target.closest('[data-del-modal-sub]');
+      if (!delBtn) return;
+      this.modalSubsets.splice(Number(delBtn.dataset.delModalSub), 1);
+      this.renderModalSubsets();
+      systemAudio.playTick();
+    });
 
     document.getElementById('qm-tier').addEventListener('change', (e) => {
       const kind = document.getElementById('qm-kind').value;
@@ -2327,8 +2960,9 @@ class SoloLevelingApp {
       if (btn) this.allocateStat(btn.dataset.allocStat);
     });
 
-    // Daily Quests Click / Expand / List Item Toggle / Edit
-    document.getElementById('daily-quest-list').addEventListener('click', (e) => {
+    // Daily Quests Click / Expand / List Item Toggle / Inline Subsets / Stamps / Edit
+    const dailyList = document.getElementById('daily-quest-list');
+    dailyList.addEventListener('click', (e) => {
       const toggleBtn = e.target.closest('[data-toggle-daily]');
       if (toggleBtn) return this.toggleDailyQuest(toggleBtn.dataset.toggleDaily);
 
@@ -2336,6 +2970,30 @@ class SoloLevelingApp {
       if (itemBtn) {
         const [questId, itemId] = itemBtn.dataset.toggleDailyItem.split('::');
         return this.toggleDailyItem(questId, itemId);
+      }
+
+      const stepSubBtn = e.target.closest('[data-step-sub]');
+      if (stepSubBtn) {
+        const [, questId, itemId] = stepSubBtn.dataset.stepSub.split('::');
+        return this.stepDailySubsetProgress(questId, itemId, Number(stepSubBtn.dataset.delta));
+      }
+
+      const delSubBtn = e.target.closest('[data-del-sub]');
+      if (delSubBtn) {
+        const [kind, questId, itemId] = delSubBtn.dataset.delSub.split('::');
+        return this.deleteSubsetItem(kind, questId, itemId);
+      }
+
+      const pinBtn = e.target.closest('[data-pin-quest]');
+      if (pinBtn) {
+        const [kind, questId] = pinBtn.dataset.pinQuest.split('::');
+        return this.toggleQuestPin(kind, questId);
+      }
+
+      const stampBtn = e.target.closest('[data-quest-stamp]');
+      if (stampBtn) {
+        const [kind, questId, badgeId] = stampBtn.dataset.questStamp.split('::');
+        return this.setQuestStamp(kind, questId, badgeId);
       }
 
       const stepBtn = e.target.closest('[data-step-daily]');
@@ -2356,9 +3014,18 @@ class SoloLevelingApp {
       const delBtn = e.target.closest('[data-delete-daily]');
       if (delBtn) return this.deleteDailyQuest(delBtn.dataset.deleteDaily);
     });
+    dailyList.addEventListener('submit', (e) => {
+      const form = e.target.closest('[data-inline-sub-form]');
+      if (!form) return;
+      e.preventDefault();
+      const [kind, questId] = form.dataset.inlineSubForm.split('::');
+      const inputs = form.querySelectorAll('input');
+      this.addInlineSubset(kind, questId, inputs[0]?.value, inputs[1]?.value);
+    });
 
-    // Boss Quests Click / Expand / Milestones / Edit
-    document.getElementById('boss-quest-list').addEventListener('click', (e) => {
+    // Boss Quests Click / Expand / Milestones / Inline Subsets / Stamps / Edit
+    const bossList = document.getElementById('boss-quest-list');
+    bossList.addEventListener('click', (e) => {
       const expandBtn = e.target.closest('[data-expand-item]');
       if (expandBtn) {
         const id = expandBtn.dataset.expandItem;
@@ -2374,6 +3041,24 @@ class SoloLevelingApp {
         return this.toggleBossMilestone(bossId, msId);
       }
 
+      const delSubBtn = e.target.closest('[data-del-sub]');
+      if (delSubBtn) {
+        const [kind, questId, itemId] = delSubBtn.dataset.delSub.split('::');
+        return this.deleteSubsetItem(kind, questId, itemId);
+      }
+
+      const pinBtn = e.target.closest('[data-pin-quest]');
+      if (pinBtn) {
+        const [kind, questId] = pinBtn.dataset.pinQuest.split('::');
+        return this.toggleQuestPin(kind, questId);
+      }
+
+      const stampBtn = e.target.closest('[data-quest-stamp]');
+      if (stampBtn) {
+        const [kind, questId, badgeId] = stampBtn.dataset.questStamp.split('::');
+        return this.setQuestStamp(kind, questId, badgeId);
+      }
+
       const slayBtn = e.target.closest('[data-slay-boss]');
       if (slayBtn) return this.slayOrResetBoss(slayBtn.dataset.slayBoss);
 
@@ -2382,6 +3067,14 @@ class SoloLevelingApp {
 
       const delBtn = e.target.closest('[data-delete-boss]');
       if (delBtn) return this.deleteBossQuest(delBtn.dataset.deleteBoss);
+    });
+    bossList.addEventListener('submit', (e) => {
+      const form = e.target.closest('[data-inline-sub-form]');
+      if (!form) return;
+      e.preventDefault();
+      const [kind, questId] = form.dataset.inlineSubForm.split('::');
+      const inputs = form.querySelectorAll('input');
+      this.addInlineSubset(kind, questId, inputs[0]?.value, inputs[1]?.value);
     });
   }
 

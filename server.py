@@ -35,6 +35,23 @@ DB_FILE = DEFAULT_DATA_DIR / "system.db"
 
 SYNC_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{3,24}$")
 DATA_IMAGE_RE = re.compile(r"^data:image/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$")
+VALID_PRESET_BADGES = frozenset(
+    {
+        "monarch",
+        "igris",
+        "beru",
+        "tank",
+        "iron",
+        "tusk",
+        "kaisel",
+        "hunters",
+        "white-tiger",
+        "fiend",
+        "knights",
+        "fame",
+    }
+)
+VOTER_CLIENT_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{4,48}$")
 MAX_AVATAR_LEN = 220_000  # ~160KB base64 cap
 SESSION_TTL_DAYS = 30
 LOCAL_PROFILE_ID = "__local__"
@@ -65,13 +82,23 @@ def verify_passcode(passcode: str, salt_hex: str, expected_hash_hex: str) -> boo
     return hmac.compare_digest(computed, expected_hash_hex)
 
 
+def is_valid_avatar(avatar: Any) -> bool:
+    if not isinstance(avatar, str):
+        return False
+    if avatar.startswith("preset:"):
+        return avatar[7:] in VALID_PRESET_BADGES
+    return len(avatar) <= MAX_AVATAR_LEN and bool(DATA_IMAGE_RE.match(avatar))
+
+
 def sanitize_state(state: dict[str, Any]) -> dict[str, Any]:
-    """Validate and sanitize avatar payloads & core fields before persistence."""
+    """Validate and sanitize avatar payloads, pins, & core fields before persistence."""
     cleaned = dict(state)
     avatar = cleaned.get("customAvatar")
-    if avatar is not None:
-        if not isinstance(avatar, str) or len(avatar) > MAX_AVATAR_LEN or not DATA_IMAGE_RE.match(avatar):
-            cleaned["customAvatar"] = None
+    if avatar is not None and not is_valid_avatar(avatar):
+        cleaned["customAvatar"] = None
+    pin = cleaned.get("equippedPin")
+    if pin is not None and (not isinstance(pin, str) or pin not in VALID_PRESET_BADGES):
+        cleaned["equippedPin"] = None
     return cleaned
 
 
@@ -145,6 +172,17 @@ class SystemStore:
                     sync_id TEXT NOT NULL,
                     created_at TEXT NOT NULL,
                     FOREIGN KEY(sync_id) REFERENCES profiles(sync_id) ON DELETE CASCADE
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS leaderboard_reactions (
+                    target_sync_id TEXT NOT NULL,
+                    voter_key TEXT NOT NULL,
+                    badge_id TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY (target_sync_id, voter_key, badge_id)
                 )
                 """
             )
@@ -327,14 +365,85 @@ class SystemStore:
         with DB_LOCK, self._connect() as conn:
             conn.execute("DELETE FROM sessions WHERE token = ?", (token_digest,))
 
+    def toggle_reaction(
+        self, target_sync_id: str, voter_key: str, badge_id: str
+    ) -> tuple[bool, str, dict[str, Any] | None]:
+        norm_target = target_sync_id.strip().lower()
+        target_db_id = LOCAL_PROFILE_ID if norm_target == "local" else norm_target
+        if badge_id not in VALID_PRESET_BADGES:
+            return False, "Unsupported reaction badge.", None
+
+        with DB_LOCK, self._connect() as conn:
+            target_row = conn.execute(
+                "SELECT sync_id FROM profiles WHERE sync_id = ?",
+                (target_db_id,),
+            ).fetchone()
+            if target_row is None:
+                return False, "Hunter not found.", None
+
+            existing = conn.execute(
+                """
+                SELECT 1 FROM leaderboard_reactions
+                WHERE target_sync_id = ? AND voter_key = ? AND badge_id = ?
+                """,
+                (target_db_id, voter_key, badge_id),
+            ).fetchone()
+            if existing is not None:
+                conn.execute(
+                    """
+                    DELETE FROM leaderboard_reactions
+                    WHERE target_sync_id = ? AND voter_key = ? AND badge_id = ?
+                    """,
+                    (target_db_id, voter_key, badge_id),
+                )
+                active = False
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO leaderboard_reactions (target_sync_id, voter_key, badge_id, created_at)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    (target_db_id, voter_key, badge_id, utc_now_iso()),
+                )
+                active = True
+
+            rows = conn.execute(
+                """
+                SELECT badge_id, COUNT(*) AS cnt
+                FROM leaderboard_reactions
+                WHERE target_sync_id = ?
+                GROUP BY badge_id
+                """,
+                (target_db_id,),
+            ).fetchall()
+            mine_rows = conn.execute(
+                """
+                SELECT badge_id
+                FROM leaderboard_reactions
+                WHERE target_sync_id = ? AND voter_key = ?
+                """,
+                (target_db_id, voter_key),
+            ).fetchall()
+
+        counts = {r["badge_id"]: int(r["cnt"]) for r in rows if int(r["cnt"]) > 0}
+        my_list = [r["badge_id"] for r in mine_rows]
+        return True, "updated", {
+            "targetSyncId": "local" if target_db_id == LOCAL_PROFILE_ID else target_db_id,
+            "badgeId": badge_id,
+            "active": active,
+            "reactions": counts,
+            "myReactions": my_list,
+        }
+
     def get_leaderboard(
         self,
         *,
         include_local: bool = False,
         limit: int = 50,
         ref_date: date | None = None,
+        voter_key: str | None = None,
     ) -> list[dict[str, Any]]:
-        """Return ONLY public sanitized hunter rankings with weekly, monthly, and all-time EXP."""
+        """Return ONLY public sanitized hunter rankings with weekly, monthly, all-time EXP, pins, and reactions."""
         today = ref_date or utc_now().date()
         current_iso_year, current_iso_week, _ = today.isocalendar()
         current_month_prefix = today.strftime("%Y-%m-")
@@ -349,6 +458,32 @@ class SystemStore:
                     "SELECT sync_id, state_json, updated_at FROM profiles WHERE sync_id != ?",
                     (LOCAL_PROFILE_ID,),
                 ).fetchall()
+            reaction_rows = conn.execute(
+                """
+                SELECT target_sync_id, badge_id, COUNT(*) AS cnt
+                FROM leaderboard_reactions
+                GROUP BY target_sync_id, badge_id
+                """
+            ).fetchall()
+            my_reaction_rows = (
+                conn.execute(
+                    """
+                    SELECT target_sync_id, badge_id
+                    FROM leaderboard_reactions
+                    WHERE voter_key = ?
+                    """,
+                    (voter_key,),
+                ).fetchall()
+                if voter_key
+                else []
+            )
+
+        reaction_map: dict[str, dict[str, int]] = {}
+        for r in reaction_rows:
+            reaction_map.setdefault(r["target_sync_id"], {})[r["badge_id"]] = int(r["cnt"])
+        my_reaction_map: dict[str, list[str]] = {}
+        for r in my_reaction_rows:
+            my_reaction_map.setdefault(r["target_sync_id"], []).append(r["badge_id"])
 
         entries: list[dict[str, Any]] = []
         for row in rows:
@@ -370,8 +505,11 @@ class SystemStore:
 
             hunter_name = str(state.get("hunterName") or public_id.upper())[:32]
             avatar = state.get("customAvatar")
-            if not isinstance(avatar, str) or len(avatar) > MAX_AVATAR_LEN or not DATA_IMAGE_RE.match(avatar):
+            if not is_valid_avatar(avatar):
                 avatar = None
+            equipped_pin = state.get("equippedPin")
+            if not isinstance(equipped_pin, str) or equipped_pin not in VALID_PRESET_BADGES:
+                equipped_pin = None
             shadow_archive = state.get("shadowArchive")
             bosses_slain = len(shadow_archive) if isinstance(shadow_archive, list) else 0
 
@@ -413,7 +551,10 @@ class SystemStore:
                     "weeklyQuests": weekly_quests,
                     "monthlyQuests": monthly_quests,
                     "avatar": avatar,
+                    "equippedPin": equipped_pin,
                     "bossesSlain": bosses_slain,
+                    "reactions": reaction_map.get(raw_id, {}),
+                    "myReactions": my_reaction_map.get(raw_id, []),
                     "updatedAt": row["updated_at"],
                 }
             )
@@ -486,6 +627,14 @@ class SystemRequestHandler(http.server.SimpleHTTPRequestHandler):
             return None
         return payload
 
+    def _extract_voter_key(self, client_voter_id: str = "") -> str:
+        sync_id = self.store.resolve_token(self._extract_token())
+        if sync_id:
+            return f"user:{sync_id}"
+        if client_voter_id and VOTER_CLIENT_ID_RE.match(client_voter_id):
+            return f"guest:{client_voter_id}"
+        return f"ip:{self._client_ip()}"
+
     def do_GET(self) -> None:
         clean_path = self.path.split("?", 1)[0]
         if clean_path == "/api/health":
@@ -509,10 +658,13 @@ class SystemRequestHandler(http.server.SimpleHTTPRequestHandler):
                     ref_date = date.fromisoformat(today_param[:10])
                 except ValueError:
                     ref_date = None
+            client_voter = (qs.get("voter") or [""])[0].strip()
+            voter_key = self._extract_voter_key(client_voter)
             entries = self.store.get_leaderboard(
                 include_local=self._is_localhost_client(),
                 limit=50,
                 ref_date=ref_date,
+                voter_key=voter_key,
             )
             used_date = ref_date or utc_now().date()
             iso_yr, iso_wk, _ = used_date.isocalendar()
@@ -680,6 +832,19 @@ class SystemRequestHandler(http.server.SimpleHTTPRequestHandler):
 
             updated_at = self.store.save_state(LOCAL_PROFILE_ID, payload["state"])
             self._send_json(200, {"ok": True, "updatedAt": updated_at, "syncId": None})
+            return
+
+        if clean_path == "/api/leaderboard/react":
+            target_id = str(payload.get("targetSyncId") or "").strip()
+            badge_id = str(payload.get("badgeId") or "").strip()
+            client_voter = str(payload.get("voterId") or "").strip()
+            voter_key = self._extract_voter_key(client_voter)
+            ok, msg, data = self.store.toggle_reaction(target_id, voter_key, badge_id)
+            if not ok or data is None:
+                status = 404 if "not found" in msg.lower() else 400
+                self._send_json(status, {"ok": False, "error": msg})
+                return
+            self._send_json(200, {"ok": True, **data})
             return
 
         if clean_path == "/api/reset":

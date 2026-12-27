@@ -20,6 +20,18 @@
   <canvas id="mana-particles" aria-hidden="true"></canvas>
   <div class="scanlines" aria-hidden="true"></div>
 
+  <!-- Opening App Theme Splash Screen ("Self Leveling ARISE") -->
+  <div id="app-splash-overlay" class="app-splash-overlay" role="dialog" aria-label="Self Leveling Opening Screen">
+    <div class="splash-energy-rail top" aria-hidden="true"></div>
+    <div class="splash-core">
+      <img src="./assets/icon-192.png" alt="Self Leveling Round Emblem" class="splash-round-icon" />
+      <div id="splash-logo-stage" class="splash-logo-stage"></div>
+      <div class="splash-system-kicker">[ SYSTEM INITIALIZING • SELF LEVELING AWAKENING ]</div>
+      <button id="btn-skip-splash" class="sys-btn primary splash-enter-btn" type="button">ENTER SYSTEM</button>
+    </div>
+    <div class="splash-energy-rail bottom" aria-hidden="true"></div>
+  </div>
+
   <!-- Full-screen Fire Glaze Layer triggered on Rank Increase -->
   <div id="fire-glaze-screen" class="fire-glaze-screen" aria-hidden="true"></div>
 
@@ -33,6 +45,7 @@
       <div id="topbar-avatar-frame" class="topbar-avatar-frame"></div>
       <div class="topbar-profile-meta">
         <div class="topbar-profile-top">
+          <span id="topbar-pin-slot" class="topbar-pin-slot" hidden></span>
           <strong id="topbar-hunter-name" class="topbar-hunter-name">SUNG JINWOO</strong>
           <span id="topbar-level-pill" class="topbar-level-pill mono-num">LV.01</span>
         </div>
@@ -80,10 +93,7 @@
   <!-- THREE-LINE SYSTEM MENU DRAWER (Fixed at body root so never clipped on mobile) -->
   <div id="system-menu-drawer" class="system-menu-drawer" hidden>
     <div class="menu-drawer-header">
-      <div class="sl-wordmark compact" aria-label="Self Leveling">
-        <div class="sl-wordmark-text">SELF LEVELING</div>
-        <div class="sl-wordmark-sub">- BEYOND THE SYSTEM -</div>
-      </div>
+      <div id="drawer-logo-wordmark" class="drawer-logo-wordmark"></div>
     </div>
     <button class="menu-item-btn" data-menu-view="profile" type="button">
       <span>PROFILE &amp; ATTRIBUTES</span>
@@ -134,7 +144,7 @@
           <div class="window-header compact-header">
             <div class="alert-title-row">
               <span class="quest-badge-icon">!</span>
-              <h2 id="daily-quest-heading" class="window-title">DAILY QUEST</h2>
+              <h2 id="daily-quest-heading" class="window-title">QUEST INFO • DAILY</h2>
             </div>
             <div class="quest-header-controls">
               <div class="countdown-box" title="Daily repeat countdown">
@@ -156,7 +166,7 @@
             </div>
           </div>
 
-          <!-- Blue Quick-Add Daily Task Bar -->
+          <!-- Blue Quick-Add Daily Task Bar + Subset Builder -->
           <form id="quick-daily-form" class="quick-add-form" autocomplete="off">
             <input
               id="quick-daily-title"
@@ -173,11 +183,30 @@
               <option value="B">+85 EXP</option>
               <option value="A">+120 EXP</option>
             </select>
-            <button class="sys-btn primary" type="submit">ADD DAILY</button>
+            <div class="quick-btn-pair">
+              <button id="btn-toggle-daily-subsets" class="sys-btn accent-outline" type="button" title="Add subset steps">+ SUBSETS</button>
+              <button class="sys-btn primary" type="submit">ADD DAILY</button>
+            </div>
           </form>
+
+          <div id="quick-daily-subsets-box" class="quick-subsets-box" hidden>
+            <div class="quick-subsets-head">
+              <span class="sys-prefix" style="font-size:0.68rem">[ QUEST SUBSETS (OPTIONAL STEPS) ]</span>
+              <span id="quick-daily-subsets-count" class="mono-num" style="font-size:0.68rem;color:var(--sys-cyan)">0 steps</span>
+            </div>
+            <div class="quick-subset-entry">
+              <input id="quick-daily-sub-input" class="sys-input" type="text" maxlength="80" placeholder="Subset step (e.g., Push-ups, 30m Reading)" />
+              <input id="quick-daily-sub-target" class="sys-input mono-num" type="number" min="1" max="9999" value="1" title="Goal count (1 = checkbox, 100 = 0/100)" />
+              <button id="btn-quick-daily-add-sub" class="sys-btn primary" type="button">+ ADD STEP</button>
+            </div>
+            <div id="quick-daily-subsets-chips" class="quick-subsets-chips"></div>
+          </div>
 
           <!-- Clean Click-to-Expand Daily Quest List -->
           <div id="daily-quest-list" class="quest-list"></div>
+          <div class="quest-warning-footer">
+            <span class="warn-accent">WARNING:</span> Incomplete daily quests reset automatically at midnight.
+          </div>
         </section>
 
         <!-- BOSS SECTION RIGHT BELOW BLUE DAILY -->
@@ -201,7 +230,7 @@
             </div>
           </div>
 
-          <!-- Quick-Add Boss Bar -->
+          <!-- Quick-Add Boss Bar + Subset Phases Builder -->
           <form id="quick-boss-form" class="quick-add-form boss-quick-form" autocomplete="off">
             <input
               id="quick-boss-title"
@@ -219,8 +248,23 @@
               <option value="S">S-GATE (+1000 EXP)</option>
               <option value="MONARCH">MONARCH (+1600 EXP)</option>
             </select>
-            <button class="sys-btn boss-btn" type="submit">ADD BOSS</button>
+            <div class="quick-btn-pair">
+              <button id="btn-toggle-boss-subsets" class="sys-btn accent-outline" type="button" title="Add boss subset phases">+ SUBSETS</button>
+              <button class="sys-btn boss-btn" type="submit">ADD BOSS</button>
+            </div>
           </form>
+
+          <div id="quick-boss-subsets-box" class="quick-subsets-box boss" hidden>
+            <div class="quick-subsets-head">
+              <span class="sys-prefix" style="font-size:0.68rem;color:#fda4af">[ BOSS SUBSET PHASES ]</span>
+              <span id="quick-boss-subsets-count" class="mono-num" style="font-size:0.68rem;color:#fda4af">0 phases</span>
+            </div>
+            <div class="quick-subset-entry">
+              <input id="quick-boss-sub-input" class="sys-input" type="text" maxlength="90" placeholder="Boss subset phase (e.g., Phase 1: Research)" />
+              <button id="btn-quick-boss-add-sub" class="sys-btn boss-btn" type="button">+ ADD PHASE</button>
+            </div>
+            <div id="quick-boss-subsets-chips" class="quick-subsets-chips"></div>
+          </div>
 
           <div id="boss-quest-list" class="boss-list"></div>
         </section>
@@ -247,16 +291,29 @@
 
           <div id="profile-figure-stage" class="profile-figure-stage"></div>
 
-          <!-- Profile Picture Upload & Custom Avatar Bar -->
+          <!-- Profile Picture Upload + Solo Leveling Preset Face & Pin Picker -->
           <div class="avatar-upload-bar">
             <div id="profile-custom-preview" class="custom-avatar-preview"></div>
             <div class="avatar-upload-actions">
               <label class="sys-btn accent-outline file-upload-btn">
-                UPLOAD PROFILE PHOTO
+                UPLOAD FILE
                 <input id="input-avatar-upload" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
               </label>
               <button id="btn-clear-avatar" class="subtle-action-btn" type="button" hidden>USE RANK FIGURE</button>
             </div>
+          </div>
+
+          <div class="preset-studio-box">
+            <div class="preset-studio-head">
+              <span class="sys-prefix" style="font-size:0.66rem">[ PICK FACE EMBLEM (PROFILE PHOTO) ]</span>
+            </div>
+            <div id="profile-face-presets" class="badge-picker-grid"></div>
+
+            <div class="preset-studio-head" style="margin-top:10px;">
+              <span class="sys-prefix" style="font-size:0.66rem">[ EQUIP GUILD / SHADOW PIN ]</span>
+              <button id="btn-clear-pin" class="subtle-action-btn" type="button" hidden>UNPIN</button>
+            </div>
+            <div id="profile-pin-presets" class="badge-picker-grid"></div>
           </div>
 
           <div class="profile-rank-showcase">
@@ -272,32 +329,95 @@
           </div>
         </div>
 
-        <!-- Right: Status, Rank Progression & Attributes -->
-        <div class="system-window profile-stats-window">
+        <!-- Right: Solo Leveling Holographic STATUS Window (Matches Reference Lv.100 / Lv.200 Frames) -->
+        <div id="status-holo-window" class="system-window profile-stats-window status-holo-frame" data-status-aura="auto">
+          <div class="status-energy-rail top" aria-hidden="true"></div>
+          <div class="status-energy-rail bottom" aria-hidden="true"></div>
           <div class="corner-bracket tl"></div>
           <div class="corner-bracket tr"></div>
           <div class="corner-bracket bl"></div>
           <div class="corner-bracket br"></div>
 
-          <div class="window-header">
-            <div class="window-title-group">
-              <span class="sys-prefix">[ STATUS ]</span>
-              <h2 id="hunter-name-display" class="window-title">SUNG JINWOO</h2>
+          <div class="status-top-controls">
+            <div id="status-theme-switcher" class="status-aura-pills" role="group" aria-label="Status Frame Aura">
+              <button class="aura-pill is-active" data-status-aura="auto" type="button">AUTO</button>
+              <button class="aura-pill" data-status-aura="cyan" type="button">BLUE</button>
+              <button class="aura-pill" data-status-aura="violet" type="button">VIOLET</button>
+              <button class="aura-pill" data-status-aura="crimson" type="button">CRIMSON</button>
             </div>
             <button id="btn-edit-hunter" class="subtle-action-btn" type="button">CHANGE NAME</button>
           </div>
 
-          <!-- Level & Rank Progression Bars -->
-          <div class="progression-block">
-            <div class="level-row">
-              <div class="level-badge">
-                <span class="level-label">LEVEL</span>
-                <span id="hunter-level" class="level-number">01</span>
+          <div class="status-boxed-header">
+            <h2 class="status-header-word">STATUS</h2>
+          </div>
+
+          <div class="status-hero-identity">
+            <div class="status-level-giant">
+              <span id="hunter-level" class="status-level-num">01</span>
+              <span class="status-level-word">LEVEL</span>
+            </div>
+            <div class="status-job-block">
+              <div class="status-job-row">
+                <span class="status-key">HUNTER:</span>
+                <span id="status-pin-slot" class="status-pin-slot" hidden></span>
+                <strong id="hunter-name-display" class="status-val-name">SUNG JINWOO</strong>
               </div>
-              <div class="exp-numbers">
-                <span class="exp-total-label">TOTAL EXP</span>
-                <strong id="hunter-total-exp" class="mono-num">0</strong>
+              <div class="status-job-row">
+                <span class="status-key">JOB:</span>
+                <span id="status-job-value" class="status-val">E-Rank Awakened</span>
               </div>
+              <div class="status-job-row">
+                <span class="status-key">TITLE:</span>
+                <span id="status-title-value" class="status-val">The Weakest Hunter</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Boxed HP / MP / FATIGUE Frame -->
+          <div class="status-panel-box status-vitals-frame">
+            <div class="status-vital-cell">
+              <div class="meter-head">
+                <span class="vital-label hp">+ HP</span>
+                <span id="hp-value" class="meter-values mono-num">100 / 100</span>
+              </div>
+              <div class="meter-track vital-track">
+                <div id="hp-fill" class="meter-fill hp-fill" style="width: 100%"></div>
+              </div>
+            </div>
+            <div class="status-vital-cell">
+              <div class="meter-head">
+                <span class="vital-label mp">◈ MP</span>
+                <span id="mp-value" class="meter-values mono-num">50 / 50</span>
+              </div>
+              <div class="meter-track vital-track">
+                <div id="mp-fill" class="meter-fill mp-fill" style="width: 100%"></div>
+              </div>
+            </div>
+            <div class="status-fatigue-cell" title="Unfinished daily quests increase fatigue">
+              <span class="fatigue-ring" aria-hidden="true">◎</span>
+              <div>
+                <span class="status-key">FATIGUE:</span>
+                <strong id="hunter-fatigue-val" class="mono-num">0</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- Boxed 2-Column Attributes Frame (Matches Reference Layout) -->
+          <div class="status-panel-box status-stats-frame">
+            <div id="stats-grid" class="status-stats-2col"></div>
+            <div class="status-points-footer">
+              <span id="stat-points-pill" class="stat-points-pill is-zero">
+                AVAILABLE ABILITY POINTS: <strong id="available-stat-points" class="mono-num">0</strong>
+              </span>
+            </div>
+          </div>
+
+          <!-- EXP & Next Rank Bars -->
+          <div class="progression-block compact">
+            <div class="level-row compact">
+              <span class="exp-total-label">TOTAL EXP</span>
+              <strong id="hunter-total-exp" class="mono-num" style="color:var(--sys-cyan)">0</strong>
             </div>
 
             <div class="meter-group">
@@ -311,7 +431,7 @@
               <div id="rank-remaining-hint" class="meter-hint">300 EXP remaining to Reawakening</div>
             </div>
 
-            <div class="meter-group">
+            <div class="meter-group" style="margin-bottom:0">
               <div class="meter-head">
                 <span class="meter-title">LEVEL EXP</span>
                 <span id="level-progress-numbers" class="meter-values mono-num">0 / 100</span>
@@ -320,37 +440,6 @@
                 <div id="level-progress-fill" class="meter-fill level-fill" style="width: 0%"></div>
               </div>
             </div>
-
-            <div class="vitals-row">
-              <div class="vital-box">
-                <div class="meter-head">
-                  <span class="vital-label hp">HP <small>(DAILY)</small></span>
-                  <span id="hp-value" class="meter-values mono-num">100 / 100</span>
-                </div>
-                <div class="meter-track vital-track">
-                  <div id="hp-fill" class="meter-fill hp-fill" style="width: 100%"></div>
-                </div>
-              </div>
-              <div class="vital-box">
-                <div class="meter-head">
-                  <span class="vital-label mp">MP <small>(FOCUS)</small></span>
-                  <span id="mp-value" class="meter-values mono-num">50 / 50</span>
-                </div>
-                <div class="meter-track vital-track">
-                  <div id="mp-fill" class="meter-fill mp-fill" style="width: 100%"></div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="stats-section">
-            <div class="stats-header">
-              <span class="section-kicker">ATTRIBUTES</span>
-              <span id="stat-points-pill" class="stat-points-pill is-zero">
-                AVAILABLE POINTS: <strong id="available-stat-points" class="mono-num">0</strong>
-              </span>
-            </div>
-            <div id="stats-grid" class="stats-grid"></div>
           </div>
 
           <div class="status-footer-metrics">
@@ -495,8 +584,17 @@
         </div>
 
         <div class="form-field">
-          <label for="qm-items">WHAT'S IN THIS QUEST <span class="opt-label">(List items, one per line — optional)</span></label>
-          <textarea id="qm-items" class="sys-input sys-textarea" rows="4" placeholder="100 Push-ups&#10;100 Sit-ups&#10;10km Run"></textarea>
+          <label for="qm-subset-input">QUEST SUBSETS <span class="opt-label">(Add sub-tasks inside this quest)</span></label>
+          <div class="qm-subset-add-row">
+            <input id="qm-subset-input" class="sys-input" type="text" maxlength="90" placeholder="Subset name (e.g., Push-ups)" />
+            <input id="qm-subset-target" class="sys-input mono-num" type="number" min="1" max="9999" value="1" title="Goal count (1 = checkbox, 100 = [0/100])" />
+            <button id="btn-qm-add-subset" class="sys-btn primary" type="button">+ ADD</button>
+          </div>
+          <div id="qm-subsets-list" class="qm-subsets-list"></div>
+          <details class="qm-paste-details">
+            <summary>Or paste multiple subset lines at once</summary>
+            <textarea id="qm-items" class="sys-input sys-textarea" rows="3" placeholder="100 Push-ups&#10;100 Sit-ups&#10;10km Run"></textarea>
+          </details>
         </div>
 
         <div class="form-row-2">
@@ -686,13 +784,7 @@
 
       <div class="auth-logo-header">
         <img src="./assets/icon-192.png" alt="Self Leveling Logo" class="auth-emblem-img" />
-        <div class="sl-wordmark" aria-label="Self Leveling">
-          <div class="sl-wordmark-text">
-            <span class="sl-crosshair-line" aria-hidden="true"></span>
-            SELF LEVELING
-          </div>
-          <div class="sl-wordmark-sub">- BEYOND THE SYSTEM -</div>
-        </div>
+        <div id="auth-logo-wordmark" class="auth-logo-wordmark"></div>
       </div>
 
       <div class="auth-mode-tabs" role="tablist">
@@ -722,11 +814,15 @@
           <div id="gate-avatar-preview" class="custom-avatar-preview"></div>
           <div class="avatar-upload-actions">
             <label class="sys-btn accent-outline file-upload-btn">
-              PROFILE PICTURE (OPTIONAL)
+              UPLOAD PHOTO (OPTIONAL)
               <input id="gate-avatar-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
             </label>
             <button id="gate-avatar-clear" class="subtle-action-btn" type="button" hidden>REMOVE</button>
           </div>
+        </div>
+        <div class="gate-presets-wrap">
+          <span class="sys-prefix" style="font-size:0.64rem">[ OR PICK A SHADOW / GUILD FACE ]</span>
+          <div id="gate-avatar-presets" class="badge-picker-grid compact"></div>
         </div>
 
         <div id="gate-reg-error" class="sync-form-error" hidden></div>

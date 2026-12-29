@@ -108,7 +108,7 @@
       <span class="menu-tag">10 TIERS</span>
     </button>
     <button class="menu-item-btn" data-menu-view="log" type="button">
-      <span>SHADOW LOG</span>
+      <span>PAST QUESTS &amp; SHADOW LOG</span>
       <span class="menu-tag">HISTORY</span>
     </button>
     <div class="menu-divider"></div>
@@ -155,9 +155,15 @@
             </div>
           </div>
 
-          <!-- Slim Daily Clear Bonus Bar -->
+          <!-- Slim Daily Clear Bonus Bar + Live Streak Shield -->
           <div class="daily-bonus-banner" id="daily-bonus-banner">
-            <span id="daily-bonus-status" class="daily-bonus-text">Add daily quests to begin</span>
+            <div class="daily-bonus-left">
+              <button id="daily-streak-shield" class="daily-streak-shield" type="button" title="Daily Streak Shield — Complete all daily quests to ignite">
+                <span id="daily-streak-shield-svg" class="shield-icon-slot"></span>
+                <span id="daily-streak-text" class="mono-num">0 DAY STREAK</span>
+              </button>
+              <span id="daily-bonus-status" class="daily-bonus-text">Add daily quests to begin</span>
+            </div>
             <div class="daily-bonus-meter">
               <span id="daily-bonus-ratio" class="mono-num">0 / 0</span>
               <div class="meter-track bonus-track">
@@ -169,7 +175,8 @@
           <!-- Clean Click-to-Expand Daily Quest List -->
           <div id="daily-quest-list" class="quest-list"></div>
           <div class="quest-warning-footer">
-            <span class="warn-accent">WARNING:</span> Incomplete daily quests reset automatically at midnight.
+            <span><span class="warn-accent">WARNING:</span> Incomplete daily quests reset at midnight. Completed one-time tasks archive to History.</span>
+            <button id="btn-open-quest-history" class="subtle-action-btn" type="button">PAST HISTORY →</button>
           </div>
         </section>
 
@@ -411,9 +418,30 @@
       </div>
     </section>
 
-    <!-- VIEW 4: SHADOW LOG & CONQUERED BOSSES -->
+    <!-- VIEW 4: PAST COMPLETED QUESTS, SHADOW LOG & TELEMETRY -->
     <section id="view-log" class="hud-view">
       <div class="log-grid">
+        <section class="system-window history-full-window">
+          <div class="corner-bracket tl"></div>
+          <div class="corner-bracket tr"></div>
+          <div class="corner-bracket bl"></div>
+          <div class="corner-bracket br"></div>
+
+          <div class="window-header lb-page-header">
+            <div class="window-title-group">
+              <span class="sys-prefix">[ COMPLETED ARCHIVE ]</span>
+              <h2 class="window-title">PAST COMPLETED QUESTS</h2>
+            </div>
+            <div class="lb-period-tabs history-filter-tabs" role="tablist" aria-label="Filter Past Quests">
+              <button class="lb-period-tab is-active" data-history-filter="all" type="button">ALL</button>
+              <button class="lb-period-tab" data-history-filter="once" type="button">ONE-TIME</button>
+              <button class="lb-period-tab" data-history-filter="daily" type="button">DAILY</button>
+              <button class="lb-period-tab" data-history-filter="boss" type="button">BOSS</button>
+            </div>
+          </div>
+          <div id="completed-quest-history-list" class="completed-history-list"></div>
+        </section>
+
         <section class="system-window">
           <div class="corner-bracket tl"></div>
           <div class="corner-bracket tr"></div>
@@ -797,6 +825,25 @@
       <p id="ascension-lore" class="ascension-lore"></p>
       <div id="ascension-rewards" class="ascension-rewards"></div>
       <button id="btn-close-ascension" class="sys-btn primary large" type="button">ACCEPT AUTHORITY</button>
+    </div>
+  </div>
+
+  <!-- FIRE IN A SHIELD OVERLAY: ALL DAILY QUESTS COMPLETED -->
+  <div id="shield-clear-overlay" class="shield-clear-overlay" role="dialog" aria-modal="true" hidden>
+    <div class="system-window shield-clear-card">
+      <div class="corner-bracket tl"></div>
+      <div class="corner-bracket tr"></div>
+      <div class="corner-bracket bl"></div>
+      <div class="corner-bracket br"></div>
+      <div id="shield-ember-burst" class="ember-burst" aria-hidden="true"></div>
+
+      <div class="ascension-kicker" style="color:#fdba74">[ DAILY DIRECTIVE COMPLETE • STREAK SHIELD IGNITED ]</div>
+      <div id="shield-clear-stage" class="shield-clear-stage"></div>
+      <h2 class="ascension-title">ALL DAILY QUESTS CLEARED</h2>
+      <div id="shield-clear-streak" class="shield-streak-banner">1 DAY STREAK ACTIVE</div>
+      <p class="ascension-lore">The flame inside your Aegis Shield burns stronger. Return tomorrow to preserve your streak.</p>
+      <div id="shield-clear-rewards" class="ascension-rewards">+75 BONUS EXP GRANTED</div>
+      <button id="btn-close-shield-clear" class="sys-btn primary large" type="button">CLAIM SHIELD &amp; CONTINUE</button>
     </div>
   </div>
 

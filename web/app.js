@@ -83,6 +83,75 @@ function renderSubtlePinIcon(size = 11) {
   `;
 }
 
+function renderFireShieldSvg({ ablaze = false, size = 24, idSuffix = 'banner' } = {}) {
+  const s = String(idSuffix).replace(/[^a-zA-Z0-9_-]/g, '');
+  const rim = ablaze ? '#fb923c' : '#38bdf8';
+  const rimHi = ablaze ? '#fde047' : '#bae6fd';
+  const fireContent = ablaze
+    ? `
+      <g class="shield-flame-group">
+        <path d="M60 22 C74 42 94 56 91 84 C89 103 75 117 60 124 C45 117 31 103 29 84 C26 56 46 42 60 22 Z" fill="url(#fireOuter_${s})" />
+      </g>
+      <g class="shield-flame-inner">
+        <path d="M60 39 C70 55 81 67 78 88 C75 103 68 112 60 116 C52 112 45 103 42 88 C39 67 50 55 60 39 Z" fill="url(#fireCore_${s})" />
+      </g>
+      <circle cx="43" cy="52" r="2.2" fill="#fde047" opacity="0.9" />
+      <circle cx="78" cy="48" r="2" fill="#fdba74" opacity="0.88" />
+      <circle cx="61" cy="30" r="2.4" fill="#ffffff" opacity="0.92" />
+    `
+    : `
+      <path d="M60 32 L78 68 L60 102 L42 68 Z" fill="rgba(56, 189, 248, 0.16)" stroke="#38bdf8" stroke-width="1.5" stroke-opacity="0.65" />
+      <circle cx="60" cy="68" r="6" fill="#38bdf8" fill-opacity="0.45" />
+    `;
+
+  return `
+    <svg width="${size}" height="${Math.round(size * 1.13)}" viewBox="0 0 120 136" role="img" aria-label="${ablaze ? 'Blazing Streak Shield' : 'Streak Shield'}" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <clipPath id="shieldClip_${s}">
+          <path d="M60 10 L106 27 L101 76 C97 104 79 119 60 128 C41 119 23 104 19 76 L14 27 Z" />
+        </clipPath>
+        <linearGradient id="shieldShell_${s}" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="${ablaze ? '#2b0e08' : '#081734'}" />
+          <stop offset="100%" stop-color="${ablaze ? '#0f0606' : '#030816'}" />
+        </linearGradient>
+        <linearGradient id="fireOuter_${s}" x1="0%" y1="100%" x2="0%" y2="0%">
+          <stop offset="0%" stop-color="#dc2626" />
+          <stop offset="52%" stop-color="#f97316" />
+          <stop offset="100%" stop-color="#facc15" />
+        </linearGradient>
+        <linearGradient id="fireCore_${s}" x1="0%" y1="100%" x2="0%" y2="0%">
+          <stop offset="0%" stop-color="#fb923c" />
+          <stop offset="55%" stop-color="#fef08a" />
+          <stop offset="100%" stop-color="#ffffff" />
+        </linearGradient>
+      </defs>
+
+      <!-- Shield Exterior Armor Plate -->
+      <path
+        d="M60 6 L111 24 L105 78 C100 108 81 124 60 133 C39 124 20 108 15 78 L9 24 Z"
+        fill="url(#shieldShell_${s})"
+        stroke="${rim}"
+        stroke-width="3.2"
+        stroke-linejoin="round"
+      />
+
+      <!-- Fire / Energy Animated Strictly Inside the Shield Crest -->
+      <g clip-path="url(#shieldClip_${s})">
+        ${fireContent}
+      </g>
+
+      <!-- Inner Etched System Frame Line -->
+      <path
+        d="M60 14 L101 29 L96 75 C92 100 76 113 60 122 C44 113 28 100 24 75 L19 29 Z"
+        fill="none"
+        stroke="${rimHi}"
+        stroke-width="1.3"
+        stroke-opacity="0.72"
+      />
+    </svg>
+  `;
+}
+
 function renderAvatarMarkup(customAvatar, rank, altText = 'Hunter', size = 64) {
   if (typeof customAvatar === 'string') {
     if (customAvatar.startsWith('preset:')) {
@@ -130,7 +199,9 @@ function createStarterState(now = new Date()) {
       PER: 10,
     },
     streak: 0,
+    streakBeforeToday: 0,
     lastCompletedDate: null,
+    lastCompletedDateBeforeToday: null,
     lastDailyDate: today,
     lastWeekKey: week,
     dailyBonusAwardedDate: null,
@@ -138,6 +209,7 @@ function createStarterState(now = new Date()) {
     dailyQuests: [],
     bossQuests: [],
     shadowArchive: [],
+    completedHistory: [],
     dailyActivity: {
       [today]: { quests: 0, exp: 0 },
     },
@@ -170,6 +242,8 @@ class SoloLevelingApp {
     this.hasSavedAccountOrLocal = false;
     this.gatePendingAvatar = null;
     this.modalSubsets = [];
+    this.historyFilter = 'all';
+    this.pendingShieldClear = false;
     this.voterId = getOrCreateVoterId();
     this.saveTimer = null;
     this.fireGlazeTimer = null;
@@ -331,6 +405,7 @@ class SoloLevelingApp {
       dailyQuests: Array.isArray(raw.dailyQuests) ? raw.dailyQuests : base.dailyQuests,
       bossQuests: Array.isArray(raw.bossQuests) ? raw.bossQuests : base.bossQuests,
       shadowArchive: Array.isArray(raw.shadowArchive) ? raw.shadowArchive : [],
+      completedHistory: Array.isArray(raw.completedHistory) ? raw.completedHistory : [],
       dailyActivity: raw.dailyActivity && typeof raw.dailyActivity === 'object' ? raw.dailyActivity : base.dailyActivity,
       history: Array.isArray(raw.history) ? raw.history : base.history,
     };
@@ -968,7 +1043,8 @@ class SoloLevelingApp {
     let changed = false;
 
     if (this.state.lastDailyDate !== today) {
-      const yesterday = forceNewDay ? this.state.lastDailyDate : getYesterdayKey(now);
+      const prevDailyDate = this.state.lastDailyDate;
+      const yesterday = this._prevDayKey(today);
       if (
         this.state.lastCompletedDate &&
         this.state.lastCompletedDate !== yesterday &&
@@ -977,8 +1053,26 @@ class SoloLevelingApp {
         this.state.streak = 0;
       }
 
+      const keptDailies = [];
+      let archivedOneTimeCount = 0;
       for (const q of this.state.dailyQuests) {
         if (q.repeatDaily === false) {
+          if (q.completedToday) {
+            const tierInfo = DAILY_TIERS[q.tier] || DAILY_TIERS.D;
+            this._recordCompletedQuestHistory({
+              kind: 'daily',
+              sourceId: q.id,
+              title: q.title,
+              tierLabel: tierInfo.label,
+              exp: q.exp,
+              schedule: 'ONE-TIME',
+              date: q.completedDate || prevDailyDate || yesterday,
+              archived: true,
+            });
+            archivedOneTimeCount += 1;
+            continue;
+          }
+          keptDailies.push(q);
           continue;
         }
         q.completedToday = false;
@@ -990,13 +1084,24 @@ class SoloLevelingApp {
             item.progress = 0;
           });
         }
+        keptDailies.push(q);
       }
+      this.state.dailyQuests = keptDailies;
       this.state.dailyBonusAwardedDate = null;
       this.state.lastDailyDate = today;
+      this.state.streakBeforeToday = this.state.streak || 0;
+      this.state.lastCompletedDateBeforeToday = this.state.lastCompletedDate || null;
       if (!this.state.dailyActivity[today]) {
         this.state.dailyActivity[today] = { quests: 0, exp: 0 };
       }
 
+      if (archivedOneTimeCount > 0) {
+        this.addLog(
+          'quest',
+          `Archived ${archivedOneTimeCount} completed one-time quest(s) to Past Completed Quests.`,
+          now
+        );
+      }
       this.addLog('system', `Daily Quests refreshed for ${today}.`, now);
       if (!silent) {
         systemAudio.playAlert();
@@ -1006,8 +1111,26 @@ class SoloLevelingApp {
     }
 
     if (this.state.lastWeekKey !== weekKey) {
+      const prevWeekKey = this.state.lastWeekKey;
       let refreshedCount = 0;
+      let archivedBossCount = 0;
+      const keptBosses = [];
       for (const b of this.state.bossQuests) {
+        if (!b.repeatWeekly && b.completed) {
+          const tierInfo = BOSS_TIERS[b.tier] || BOSS_TIERS.B;
+          this._recordCompletedQuestHistory({
+            kind: 'boss',
+            sourceId: b.id,
+            title: b.title,
+            tierLabel: tierInfo.label,
+            exp: b.exp,
+            schedule: 'ONE-TIME BOSS',
+            date: b.completedDate || prevWeekKey || today,
+            archived: true,
+          });
+          archivedBossCount += 1;
+          continue;
+        }
         if (b.repeatWeekly) {
           b.completed = false;
           b.expAwarded = 0;
@@ -1018,8 +1141,17 @@ class SoloLevelingApp {
           }
           refreshedCount += 1;
         }
+        keptBosses.push(b);
       }
+      this.state.bossQuests = keptBosses;
       this.state.lastWeekKey = weekKey;
+      if (archivedBossCount > 0) {
+        this.addLog(
+          'boss',
+          `Archived ${archivedBossCount} defeated one-time boss(es) to Past Completed Quests.`,
+          now
+        );
+      }
       if (refreshedCount > 0) {
         this.addLog('boss', `Weekly Bosses refreshed (${weekKey}). ${refreshedCount} Boss Raids reopened.`, now);
         if (!silent) {
@@ -1033,6 +1165,12 @@ class SoloLevelingApp {
       this.schedulePersist();
     }
     return changed;
+  }
+
+  _prevDayKey(dateKey) {
+    const [y, m, d] = (dateKey || getLocalDateKey()).split('-').map(Number);
+    const dt = new Date(y, m - 1, d - 1);
+    return getLocalDateKey(dt);
   }
 
   _nextDayKey(dateKey) {
@@ -1165,9 +1303,12 @@ class SoloLevelingApp {
   toggleDailyQuest(questId) {
     const q = this.state.dailyQuests.find((item) => item.id === questId);
     if (!q) return;
+    const today = this.state.lastDailyDate || getLocalDateKey();
+    const tierInfo = DAILY_TIERS[q.tier] || DAILY_TIERS.D;
 
     if (!q.completedToday) {
       q.completedToday = true;
+      q.completedDate = today;
       if (Array.isArray(q.items) && q.items.length > 0) {
         q.items.forEach((item) => {
           item.done = true;
@@ -1179,6 +1320,15 @@ class SoloLevelingApp {
       q.totalCompletions = (q.totalCompletions || 0) + 1;
 
       this._recordStreakOnCompletion();
+      this._recordCompletedQuestHistory({
+        kind: 'daily',
+        sourceId: q.id,
+        title: q.title,
+        tierLabel: tierInfo.label,
+        exp: q.exp,
+        schedule: q.repeatDaily === false ? 'ONE-TIME' : 'DAILY',
+        date: today,
+      });
       this.awardExp(q.exp, {
         reason: `Completed Daily: "${q.title}"`,
         kind: 'quest',
@@ -1189,6 +1339,7 @@ class SoloLevelingApp {
     } else {
       const refund = q.expAwardedToday || q.exp;
       q.completedToday = false;
+      q.completedDate = null;
       if (Array.isArray(q.items) && q.items.length > 0) {
         q.items.forEach((item) => {
           item.done = false;
@@ -1199,6 +1350,8 @@ class SoloLevelingApp {
       q.expAwardedToday = 0;
       q.totalCompletions = Math.max(0, (q.totalCompletions || 1) - 1);
 
+      this._removeQuestHistoryForDate(q.id, today);
+      this._revertStreakIfNoneDoneToday();
       this._revokeDailyBonusIfNeeded();
       this.awardExp(-refund, {
         reason: `Reverted Daily: "${q.title}"`,
@@ -1242,12 +1395,24 @@ class SoloLevelingApp {
 
   _syncDailyFromSubsets(q, wasCompleted) {
     const allDone = q.items.length > 0 && q.items.every((i) => i.done);
+    const today = this.state.lastDailyDate || getLocalDateKey();
+    const tierInfo = DAILY_TIERS[q.tier] || DAILY_TIERS.D;
 
     if (allDone && !wasCompleted) {
       q.completedToday = true;
+      q.completedDate = today;
       q.expAwardedToday = q.exp;
       q.totalCompletions = (q.totalCompletions || 0) + 1;
       this._recordStreakOnCompletion();
+      this._recordCompletedQuestHistory({
+        kind: 'daily',
+        sourceId: q.id,
+        title: q.title,
+        tierLabel: tierInfo.label,
+        exp: q.exp,
+        schedule: q.repeatDaily === false ? 'ONE-TIME' : 'DAILY',
+        date: today,
+      });
       this.awardExp(q.exp, {
         reason: `Completed Daily: "${q.title}"`,
         kind: 'quest',
@@ -1258,8 +1423,11 @@ class SoloLevelingApp {
     } else if (!allDone && wasCompleted) {
       const refund = q.expAwardedToday || q.exp;
       q.completedToday = false;
+      q.completedDate = null;
       q.expAwardedToday = 0;
       q.totalCompletions = Math.max(0, (q.totalCompletions || 1) - 1);
+      this._removeQuestHistoryForDate(q.id, today);
+      this._revertStreakIfNoneDoneToday();
       this._revokeDailyBonusIfNeeded();
       this.awardExp(-refund, {
         reason: `Adjusted Daily: "${q.title}"`,
@@ -1380,14 +1548,57 @@ class SoloLevelingApp {
 
   _recordStreakOnCompletion() {
     const today = this.state.lastDailyDate || getLocalDateKey();
-    const yesterday = getYesterdayKey();
+    const yesterday = this._prevDayKey(today);
     if (this.state.lastCompletedDate === today) return;
+    this.state.streakBeforeToday = this.state.streak || 0;
+    this.state.lastCompletedDateBeforeToday = this.state.lastCompletedDate || null;
     if (this.state.lastCompletedDate === yesterday) {
       this.state.streak = (this.state.streak || 0) + 1;
     } else {
       this.state.streak = 1;
     }
     this.state.lastCompletedDate = today;
+  }
+
+  _revertStreakIfNoneDoneToday() {
+    const today = this.state.lastDailyDate || getLocalDateKey();
+    const anyDone = this.state.dailyQuests.some((q) => q.completedToday);
+    if (!anyDone && this.state.lastCompletedDate === today) {
+      this.state.streak = this.state.streakBeforeToday || 0;
+      this.state.lastCompletedDate = this.state.lastCompletedDateBeforeToday || null;
+    }
+  }
+
+  _recordCompletedQuestHistory({ kind, sourceId, title, tierLabel, exp, schedule, date, archived = false }) {
+    if (!Array.isArray(this.state.completedHistory)) {
+      this.state.completedHistory = [];
+    }
+    const existing = this.state.completedHistory.find((h) => h.sourceId === sourceId && h.date === date);
+    if (existing) {
+      if (archived) existing.archived = true;
+      return;
+    }
+    this.state.completedHistory.unshift({
+      id: uid('hist'),
+      sourceId,
+      kind,
+      title,
+      tierLabel,
+      exp,
+      schedule,
+      date,
+      archived,
+    });
+    if (this.state.completedHistory.length > 250) {
+      this.state.completedHistory.length = 250;
+    }
+  }
+
+  _removeQuestHistoryForDate(sourceId, date) {
+    if (!Array.isArray(this.state.completedHistory)) return;
+    this.state.completedHistory = this.state.completedHistory.filter(
+      (h) => !(h.sourceId === sourceId && h.date === date && !h.archived)
+    );
   }
 
   _checkDailyAllClearBonus() {
@@ -1406,7 +1617,40 @@ class SoloLevelingApp {
         `All daily quests cleared! +${DAILY_CLEAR_BONUS_EXP} Bonus EXP granted.`,
         'gold'
       );
+      const ascOverlay = document.getElementById('ascension-overlay');
+      if (ascOverlay && !ascOverlay.hidden) {
+        this.pendingShieldClear = true;
+      } else {
+        this.showFireShieldClearModal();
+      }
     }
+  }
+
+  showFireShieldClearModal() {
+    const overlay = document.getElementById('shield-clear-overlay');
+    const stage = document.getElementById('shield-clear-stage');
+    const streakEl = document.getElementById('shield-clear-streak');
+    const rewardsEl = document.getElementById('shield-clear-rewards');
+    const embersEl = document.getElementById('shield-ember-burst');
+    if (!overlay || !stage) return;
+
+    stage.innerHTML = renderFireShieldSvg({ ablaze: true, size: 152, idSuffix: 'overlay' });
+    const days = this.state.streak || 1;
+    if (streakEl) {
+      streakEl.textContent = `${days} ${days === 1 ? 'DAY' : 'DAYS'} STREAK IGNITED`;
+    }
+    if (rewardsEl) {
+      rewardsEl.textContent = `+${DAILY_CLEAR_BONUS_EXP} BONUS EXP GRANTED • STREAK SHIELD ACTIVE`;
+    }
+    if (embersEl) {
+      embersEl.innerHTML = Array.from({ length: 18 }, (_, idx) => {
+        const left = ((idx * 19 + 5) % 92) + 4;
+        const duration = 1.3 + ((idx * 11) % 12) * 0.1;
+        const delay = ((idx * 7) % 10) * 0.11;
+        return `<span class="ember-spark" style="left:${left}%;animation-duration:${duration}s;animation-delay:${delay}s"></span>`;
+      }).join('');
+    }
+    overlay.hidden = false;
   }
 
   _revokeDailyBonusIfNeeded() {
@@ -1449,9 +1693,12 @@ class SoloLevelingApp {
     if (doneCount === totalMs && !wasBossSlain) {
       this._finalizeBossSlay(boss, deltaExp);
     } else if (doneCount < totalMs && wasBossSlain) {
+      const prevDate = boss.completedDate || getLocalDateKey();
       boss.completed = false;
+      boss.completedDate = null;
       boss.totalSlays = Math.max(0, (boss.totalSlays || 1) - 1);
       this._removeLatestShadowForBoss(boss.title);
+      this._removeQuestHistoryForDate(boss.id, prevDate);
       this.awardExp(deltaExp, {
         reason: `Boss Reopened: "${boss.title}"`,
         kind: 'boss',
@@ -1488,10 +1735,13 @@ class SoloLevelingApp {
       this._finalizeBossSlay(boss, deltaExp);
     } else {
       const refund = boss.expAwarded || boss.exp;
+      const prevDate = boss.completedDate || getLocalDateKey();
       boss.completed = false;
+      boss.completedDate = null;
       boss.expAwarded = 0;
       boss.totalSlays = Math.max(0, (boss.totalSlays || 1) - 1);
       this._removeLatestShadowForBoss(boss.title);
+      this._removeQuestHistoryForDate(boss.id, prevDate);
       if (Array.isArray(boss.milestones)) {
         boss.milestones.forEach((m) => {
           m.done = false;
@@ -1522,7 +1772,9 @@ class SoloLevelingApp {
   }
 
   _finalizeBossSlay(boss, deltaExp) {
+    const today = this.state.lastDailyDate || getLocalDateKey();
     boss.completed = true;
+    boss.completedDate = today;
     boss.totalSlays = (boss.totalSlays || 0) + 1;
 
     const tierInfo = BOSS_TIERS[boss.tier] || BOSS_TIERS.B;
@@ -1533,7 +1785,16 @@ class SoloLevelingApp {
       tierLabel: tierInfo.label,
       stat: boss.stat,
       exp: boss.exp,
-      date: getLocalDateKey(),
+      date: today,
+    });
+    this._recordCompletedQuestHistory({
+      kind: 'boss',
+      sourceId: boss.id,
+      title: boss.title,
+      tierLabel: tierInfo.label,
+      exp: boss.exp,
+      schedule: boss.repeatWeekly ? 'WEEKLY BOSS' : 'ONE-TIME BOSS',
+      date: today,
     });
 
     this.awardExp(deltaExp, {
@@ -1817,7 +2078,8 @@ class SoloLevelingApp {
     const bonusClaimed = this.state.dailyBonusAwardedDate === today;
 
     const bonusBanner = document.getElementById('daily-bonus-banner');
-    bonusBanner.classList.toggle('is-claimed', bonusClaimed);
+    const allCleared = total > 0 && done === total;
+    bonusBanner.classList.toggle('is-claimed', bonusClaimed || allCleared);
     document.getElementById('daily-bonus-ratio').textContent = `${done} / ${total}`;
     document.getElementById('daily-bonus-fill').style.width = `${pct.toFixed(1)}%`;
     document.getElementById('daily-bonus-status').textContent =
@@ -1827,12 +2089,28 @@ class SoloLevelingApp {
           ? `ALL CLEARED! +${DAILY_CLEAR_BONUS_EXP} Bonus EXP claimed`
           : `Clear all for +${DAILY_CLEAR_BONUS_EXP} Bonus EXP`;
 
+    const streakShieldBtn = document.getElementById('daily-streak-shield');
+    const streakSvgSlot = document.getElementById('daily-streak-shield-svg');
+    const streakTextEl = document.getElementById('daily-streak-text');
+    const streakDays = this.state.streak || 0;
+    if (streakShieldBtn) streakShieldBtn.classList.toggle('is-ablaze', allCleared);
+    if (streakSvgSlot) {
+      streakSvgSlot.innerHTML = renderFireShieldSvg({ ablaze: allCleared, size: 22, idSuffix: 'banner' });
+    }
+    if (streakTextEl) {
+      streakTextEl.textContent = `${streakDays} ${streakDays === 1 ? 'DAY' : 'DAYS'} STREAK`;
+    }
+
     if (total === 0) {
       listEl.innerHTML = `<div class="empty-state-box">No daily tasks yet. Tap + ADD DAILY above to create your first quest.</div>`;
       return;
     }
 
-    const orderedDailies = [...this.state.dailyQuests].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
+    const orderedDailies = [...this.state.dailyQuests].sort((a, b) => {
+      const doneDiff = Number(Boolean(a.completedToday)) - Number(Boolean(b.completedToday));
+      if (doneDiff !== 0) return doneDiff;
+      return Number(Boolean(b.pinned)) - Number(Boolean(a.pinned));
+    });
 
     listEl.innerHTML = orderedDailies
       .map((q) => {
@@ -1884,6 +2162,11 @@ class SoloLevelingApp {
 
               <div class="quest-right-compact">
                 ${totalItems > 0 ? `<span class="tag-pill">${doneItems}/${totalItems}</span>` : ''}
+                ${
+                  !isOneTime
+                    ? `<span class="tag-pill repeat-count" title="Times completed across days">${q.totalCompletions || 0}× DONE</span>`
+                    : ''
+                }
                 ${
                   hasCounter
                     ? `
@@ -1981,7 +2264,11 @@ class SoloLevelingApp {
       return;
     }
 
-    const orderedBosses = [...this.state.bossQuests].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
+    const orderedBosses = [...this.state.bossQuests].sort((a, b) => {
+      const doneDiff = Number(Boolean(a.completed)) - Number(Boolean(b.completed));
+      if (doneDiff !== 0) return doneDiff;
+      return Number(Boolean(b.pinned)) - Number(Boolean(a.pinned));
+    });
 
     listEl.innerHTML = orderedBosses
       .map((b) => {
@@ -2135,6 +2422,39 @@ class SoloLevelingApp {
   }
 
   renderShadowLog() {
+    const completedListEl = document.getElementById('completed-quest-history-list');
+    if (completedListEl) {
+      const allCompleted = Array.isArray(this.state.completedHistory) ? this.state.completedHistory : [];
+      const filtered = allCompleted.filter((item) => {
+        if (this.historyFilter === 'once') return String(item.schedule || '').includes('ONE-TIME');
+        if (this.historyFilter === 'daily') return item.kind === 'daily';
+        if (this.historyFilter === 'boss') return item.kind === 'boss';
+        return true;
+      });
+      if (filtered.length === 0) {
+        completedListEl.innerHTML = `<div class="empty-state-box">No past completed quests recorded yet for this filter. Complete quests or one-time tasks to populate history.</div>`;
+      } else {
+        completedListEl.innerHTML = filtered
+          .map(
+            (item) => `
+          <div class="completed-history-card ${item.kind === 'boss' ? 'is-boss' : ''}">
+            <div>
+              <div class="completed-history-title">${escapeHtml(item.title)}</div>
+              <div class="completed-history-meta">
+                <span class="tag-pill ${String(item.schedule || '').includes('ONE-TIME') ? 'once' : 'repeat'}">${escapeHtml(item.schedule || 'QUEST')}</span>
+                <span>${escapeHtml(item.tierLabel || '')}</span>
+                <span>COMPLETED: ${escapeHtml(item.date || '')}</span>
+                ${item.archived ? '<span class="tag-pill">ARCHIVED</span>' : ''}
+              </div>
+            </div>
+            <span class="boss-exp-pill">+${Number(item.exp || 0)} EXP</span>
+          </div>
+        `
+          )
+          .join('');
+      }
+    }
+
     const archiveEl = document.getElementById('shadow-archive-list');
     if (this.state.shadowArchive.length === 0) {
       archiveEl.innerHTML = `<div class="empty-state-box">No shadows extracted yet. Slay a Boss to log your victory.</div>`;
@@ -2852,6 +3172,41 @@ class SoloLevelingApp {
     });
     document.getElementById('btn-close-ascension').addEventListener('click', () => {
       document.getElementById('ascension-overlay').hidden = true;
+      if (this.pendingShieldClear) {
+        this.pendingShieldClear = false;
+        this.showFireShieldClearModal();
+      }
+    });
+    document.getElementById('btn-close-shield-clear').addEventListener('click', () => {
+      document.getElementById('shield-clear-overlay').hidden = true;
+    });
+    document.getElementById('shield-clear-overlay').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) e.currentTarget.hidden = true;
+    });
+    document.getElementById('daily-streak-shield').addEventListener('click', () => {
+      const total = this.state.dailyQuests.length;
+      const done = this.state.dailyQuests.filter((q) => q.completedToday).length;
+      if (total > 0 && done === total) {
+        this.showFireShieldClearModal();
+      } else {
+        this.showToast(
+          'STREAK SHIELD',
+          `Current Streak: ${this.state.streak || 0} Day(s). Complete all daily quests today to ignite the Fire Shield!`
+        );
+      }
+    });
+    document.getElementById('btn-open-quest-history').addEventListener('click', () => {
+      this.switchView('log');
+    });
+    document.querySelectorAll('[data-history-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.historyFilter = btn.dataset.historyFilter;
+        document.querySelectorAll('[data-history-filter]').forEach((b) => {
+          b.classList.toggle('is-active', b === btn);
+        });
+        systemAudio.playTick();
+        this.renderShadowLog();
+      });
     });
 
     // Attribute Allocation

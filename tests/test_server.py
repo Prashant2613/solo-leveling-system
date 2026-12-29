@@ -410,6 +410,20 @@ class TestSystemServer(unittest.TestCase):
         self.assertIn("is-boss-theme", app_js)
         self.assertNotIn("📌", app_js)
 
+        for feature_id in [
+            'id="daily-streak-shield"',
+            'id="completed-quest-history-list"',
+            'id="btn-open-quest-history"',
+            'id="shield-clear-overlay"',
+            'id="shield-clear-stage"',
+        ]:
+            self.assertIn(feature_id, index_html)
+
+        self.assertIn("completedHistory:", app_js)
+        self.assertIn("renderFireShieldSvg", app_js)
+        self.assertIn("repeat-count", app_js)
+        self.assertIn("Number(Boolean(a.completedToday)) - Number(Boolean(b.completedToday))", app_js)
+
     def test_preset_avatar_pin_and_leaderboard_reactions(self) -> None:
         reg_req = urllib.request.Request(
             f"{self.base_url}/api/sync/register",

@@ -1105,6 +1105,7 @@ body {
 }
 
 .quest-card {
+  position: relative;
   background: var(--bg-card);
   border: 1px solid rgba(56, 189, 248, 0.2);
   border-left: 3px solid var(--sys-cyan);
@@ -1243,10 +1244,133 @@ body {
 
 /* Boss Cards (Compact Title on Top -> Click to Expand Details + Edit) */
 .boss-card {
+  position: relative;
   background: linear-gradient(150deg, rgba(24, 11, 32, 0.88), rgba(9, 16, 38, 0.94));
   border: 1px solid rgba(244, 63, 94, 0.34);
   border-left: 3px solid var(--sys-crimson);
   transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+/* Subtle Corner Pin Mark matching Daily (Blue) & Boss (Crimson) theme */
+.card-corner-pin {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  width: 14px;
+  height: 14px;
+  display: grid;
+  place-items: center;
+  color: rgba(56, 189, 248, 0.42);
+  pointer-events: none;
+  opacity: 0.72;
+  transition: opacity 0.16s ease, color 0.16s ease;
+}
+
+.quest-card:hover .card-corner-pin {
+  color: rgba(56, 189, 248, 0.75);
+  opacity: 1;
+}
+
+.boss-card .card-corner-pin {
+  color: rgba(244, 63, 94, 0.48);
+}
+
+.boss-card:hover .card-corner-pin {
+  color: rgba(251, 113, 133, 0.82);
+  opacity: 1;
+}
+
+.pin-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pin-toggle-btn.is-pinned {
+  border-color: rgba(56, 189, 248, 0.58);
+  background: rgba(14, 165, 233, 0.18);
+  color: #e0f2fe;
+}
+
+.boss-window .pin-toggle-btn.is-pinned {
+  border-color: rgba(244, 63, 94, 0.62);
+  background: rgba(244, 63, 94, 0.18);
+  color: #ffe4e6;
+}
+
+.boss-window .quest-stamp-row {
+  border-top-color: rgba(244, 63, 94, 0.18);
+}
+
+.boss-window .stamp-btn {
+  border-color: rgba(244, 63, 94, 0.28);
+}
+
+.boss-window .stamp-btn.is-active {
+  border-color: var(--sys-crimson);
+  box-shadow: 0 0 12px rgba(244, 63, 94, 0.45);
+}
+
+.boss-window .empty-state-box {
+  border-color: rgba(244, 63, 94, 0.34);
+  background: rgba(28, 10, 26, 0.42);
+}
+
+.boss-window .inline-subset-form .sys-input:focus {
+  border-color: var(--sys-crimson);
+  box-shadow: 0 0 12px rgba(244, 63, 94, 0.24);
+}
+
+.tag-pill.once {
+  border-color: rgba(148, 163, 184, 0.4);
+  background: rgba(15, 23, 42, 0.84);
+  color: #cbd5e1;
+}
+
+/* Crimson / Red Boss Theme for Add & Edit Boss Modal */
+.modal-card.is-boss-theme {
+  border-color: rgba(244, 63, 94, 0.62);
+  background:
+    radial-gradient(circle at 50% 0%, rgba(244, 63, 94, 0.14), transparent 58%),
+    linear-gradient(175deg, #170818 0%, #090b1a 100%);
+  box-shadow:
+    0 0 42px rgba(244, 63, 94, 0.26),
+    inset 0 0 26px rgba(244, 63, 94, 0.08);
+}
+
+.modal-card.is-boss-theme .corner-bracket {
+  border-color: var(--sys-crimson);
+}
+
+.modal-card.is-boss-theme .sys-prefix {
+  color: #fda4af;
+}
+
+.modal-card.is-boss-theme .window-title {
+  color: #fff1f2;
+  text-shadow: 0 0 14px rgba(244, 63, 94, 0.55);
+}
+
+.modal-card.is-boss-theme .form-field label {
+  color: #fda4af;
+}
+
+.modal-card.is-boss-theme .sys-input,
+.modal-card.is-boss-theme .sys-select {
+  border-color: rgba(244, 63, 94, 0.34);
+  background: rgba(16, 7, 18, 0.92);
+}
+
+.modal-card.is-boss-theme .sys-input:focus,
+.modal-card.is-boss-theme .sys-select:focus {
+  border-color: var(--sys-crimson);
+  box-shadow: 0 0 12px rgba(244, 63, 94, 0.28);
+}
+
+.modal-card.is-boss-theme .qm-subset-row {
+  border-color: rgba(244, 63, 94, 0.36);
+  background: rgba(34, 10, 26, 0.85);
+  color: #ffe4e6;
 }
 
 .boss-card:hover {

@@ -381,18 +381,34 @@ class TestSystemServer(unittest.TestCase):
             self.assertEqual(resp.status, 200)
             self.assertTrue(resp.read().startswith(b"\x89PNG"))
 
-        # Opening splash, Solo Leveling Status frame, Subset builder, and Preset face/pin pickers
+        # Opening splash, Solo Leveling Status frame, Modal schedule & subset builder, and Preset face/pin pickers
         for expected_id in [
             'id="app-splash-overlay"',
             'id="status-holo-window"',
-            'id="btn-toggle-daily-subsets"',
-            'id="btn-toggle-boss-subsets"',
+            'id="btn-add-daily"',
+            'id="btn-add-boss"',
+            'id="quest-modal-card"',
+            'id="qm-repeat"',
             'id="qm-subsets-list"',
             'id="profile-face-presets"',
             'id="profile-pin-presets"',
             'id="gate-avatar-presets"',
         ]:
             self.assertIn(expected_id, index_html)
+
+        # Extra quick-add write bars removed so only + ADD DAILY / + ADD BOSS remain
+        for removed_id in [
+            'id="quick-daily-form"',
+            'id="quick-boss-form"',
+            'id="quick-daily-subsets-box"',
+            'id="quick-boss-subsets-box"',
+        ]:
+            self.assertNotIn(removed_id, index_html)
+
+        app_js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+        self.assertIn("card-corner-pin", app_js)
+        self.assertIn("is-boss-theme", app_js)
+        self.assertNotIn("📌", app_js)
 
     def test_preset_avatar_pin_and_leaderboard_reactions(self) -> None:
         reg_req = urllib.request.Request(

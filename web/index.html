@@ -166,42 +166,6 @@
             </div>
           </div>
 
-          <!-- Blue Quick-Add Daily Task Bar + Subset Builder -->
-          <form id="quick-daily-form" class="quick-add-form" autocomplete="off">
-            <input
-              id="quick-daily-title"
-              class="sys-input quick-input"
-              type="text"
-              maxlength="90"
-              placeholder="Write daily quest name..."
-              required
-            />
-            <select id="quick-daily-tier" class="sys-select" aria-label="EXP Reward">
-              <option value="E">+25 EXP</option>
-              <option value="D" selected>+40 EXP</option>
-              <option value="C">+60 EXP</option>
-              <option value="B">+85 EXP</option>
-              <option value="A">+120 EXP</option>
-            </select>
-            <div class="quick-btn-pair">
-              <button id="btn-toggle-daily-subsets" class="sys-btn accent-outline" type="button" title="Add subset steps">+ SUBSETS</button>
-              <button class="sys-btn primary" type="submit">ADD DAILY</button>
-            </div>
-          </form>
-
-          <div id="quick-daily-subsets-box" class="quick-subsets-box" hidden>
-            <div class="quick-subsets-head">
-              <span class="sys-prefix" style="font-size:0.68rem">[ QUEST SUBSETS (OPTIONAL STEPS) ]</span>
-              <span id="quick-daily-subsets-count" class="mono-num" style="font-size:0.68rem;color:var(--sys-cyan)">0 steps</span>
-            </div>
-            <div class="quick-subset-entry">
-              <input id="quick-daily-sub-input" class="sys-input" type="text" maxlength="80" placeholder="Subset step (e.g., Push-ups, 30m Reading)" />
-              <input id="quick-daily-sub-target" class="sys-input mono-num" type="number" min="1" max="9999" value="1" title="Goal count (1 = checkbox, 100 = 0/100)" />
-              <button id="btn-quick-daily-add-sub" class="sys-btn primary" type="button">+ ADD STEP</button>
-            </div>
-            <div id="quick-daily-subsets-chips" class="quick-subsets-chips"></div>
-          </div>
-
           <!-- Clean Click-to-Expand Daily Quest List -->
           <div id="daily-quest-list" class="quest-list"></div>
           <div class="quest-warning-footer">
@@ -228,42 +192,6 @@
               </div>
               <button id="btn-add-boss" class="sys-btn boss-btn" type="button">+ ADD BOSS</button>
             </div>
-          </div>
-
-          <!-- Quick-Add Boss Bar + Subset Phases Builder -->
-          <form id="quick-boss-form" class="quick-add-form boss-quick-form" autocomplete="off">
-            <input
-              id="quick-boss-title"
-              class="sys-input quick-input"
-              type="text"
-              maxlength="100"
-              placeholder="Write weekly or big boss quest name..."
-              required
-            />
-            <select id="quick-boss-tier" class="sys-select" aria-label="Boss EXP Reward">
-              <option value="D">D-GATE (+200 EXP)</option>
-              <option value="C">C-GATE (+320 EXP)</option>
-              <option value="B" selected>B-GATE (+480 EXP)</option>
-              <option value="A">A-GATE (+700 EXP)</option>
-              <option value="S">S-GATE (+1000 EXP)</option>
-              <option value="MONARCH">MONARCH (+1600 EXP)</option>
-            </select>
-            <div class="quick-btn-pair">
-              <button id="btn-toggle-boss-subsets" class="sys-btn accent-outline" type="button" title="Add boss subset phases">+ SUBSETS</button>
-              <button class="sys-btn boss-btn" type="submit">ADD BOSS</button>
-            </div>
-          </form>
-
-          <div id="quick-boss-subsets-box" class="quick-subsets-box boss" hidden>
-            <div class="quick-subsets-head">
-              <span class="sys-prefix" style="font-size:0.68rem;color:#fda4af">[ BOSS SUBSET PHASES ]</span>
-              <span id="quick-boss-subsets-count" class="mono-num" style="font-size:0.68rem;color:#fda4af">0 phases</span>
-            </div>
-            <div class="quick-subset-entry">
-              <input id="quick-boss-sub-input" class="sys-input" type="text" maxlength="90" placeholder="Boss subset phase (e.g., Phase 1: Research)" />
-              <button id="btn-quick-boss-add-sub" class="sys-btn boss-btn" type="button">+ ADD PHASE</button>
-            </div>
-            <div id="quick-boss-subsets-chips" class="quick-subsets-chips"></div>
           </div>
 
           <div id="boss-quest-list" class="boss-list"></div>
@@ -560,7 +488,7 @@
 
   <!-- MODAL: CREATE / EDIT QUEST OR BOSS -->
   <div id="quest-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="quest-modal-title" hidden>
-    <div class="system-window modal-card">
+    <div id="quest-modal-card" class="system-window modal-card">
       <div class="corner-bracket tl"></div>
       <div class="corner-bracket tr"></div>
       <div class="corner-bracket bl"></div>
@@ -609,17 +537,17 @@
           </div>
         </div>
 
-        <div class="form-field" id="qm-boss-repeat-group" hidden>
-          <label for="qm-boss-repeat">BOSS REPEAT</label>
-          <select id="qm-boss-repeat" class="sys-select">
-            <option value="weekly">Weekly (Resets Monday)</option>
-            <option value="once">One-Time Boss</option>
+        <div class="form-field" id="qm-repeat-group">
+          <label id="qm-repeat-label" for="qm-repeat">QUEST SCHEDULE</label>
+          <select id="qm-repeat" class="sys-select">
+            <option value="repeat">Repeats Daily (Resets Midnight)</option>
+            <option value="once">One-Time Quest</option>
           </select>
         </div>
 
         <div class="modal-actions">
           <button class="sys-btn ghost" data-close-modal="quest-modal" type="button">CANCEL</button>
-          <button class="sys-btn primary" type="submit">SAVE</button>
+          <button id="btn-qm-save" class="sys-btn primary" type="submit">SAVE</button>
         </div>
       </form>
     </div>

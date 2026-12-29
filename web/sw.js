@@ -1,4 +1,4 @@
-const CACHE_NAME = 'self-leveling-shell-v8';
+const CACHE_NAME = 'self-leveling-shell-v9';
 const SHELL_ASSETS = [
   '/',
   '/index.html',

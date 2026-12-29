@@ -759,75 +759,239 @@ body {
   color: var(--text-main);
 }
 
-.daily-bonus-left {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.daily-streak-shield {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px 4px 7px;
-  border: 1px solid rgba(56, 189, 248, 0.36);
-  background: rgba(6, 14, 34, 0.88);
-  color: #bae6fd;
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  cursor: pointer;
-  border-radius: 3px;
-  transition: all 0.2s ease;
-}
-
-.daily-streak-shield:hover {
-  border-color: var(--sys-cyan);
-}
-
-.daily-streak-shield.is-ablaze {
-  border-color: rgba(251, 146, 60, 0.75);
-  background: linear-gradient(135deg, rgba(124, 45, 18, 0.7), rgba(30, 12, 8, 0.92));
-  color: #fef08a;
-  box-shadow: 0 0 18px rgba(249, 115, 22, 0.45), inset 0 0 10px rgba(251, 191, 36, 0.2);
-}
-
-.shield-icon-slot {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.shield-flame-group {
-  transform-origin: center 75%;
-  animation: shieldFlameDance 1.25s ease-in-out infinite alternate;
-}
-
-.shield-flame-inner {
-  transform-origin: center 78%;
-  animation: shieldFlameDance 0.9s ease-in-out infinite alternate-reverse;
-}
-
-@keyframes shieldFlameDance {
-  0% {
-    transform: scaleY(0.95) scaleX(1.02) translateY(0.5px);
-    opacity: 0.9;
-  }
-  50% {
-    transform: scaleY(1.06) scaleX(0.96) translateY(-1px);
-    opacity: 1;
-  }
-  100% {
-    transform: scaleY(0.98) scaleX(1.04) translateY(0px);
-    opacity: 0.95;
-  }
-}
-
 .tag-pill.repeat-count {
   border-color: rgba(52, 211, 153, 0.45);
   background: rgba(16, 185, 129, 0.14);
   color: #6ee7b7;
+}
+
+/* Profile Daily Streak Aegis Showcase & Evolving Shield+Sword Animation */
+.profile-streak-showcase {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  margin-top: 12px;
+  background:
+    radial-gradient(circle at 18% 50%, rgba(14, 165, 233, 0.18), rgba(6, 13, 30, 0.92) 68%);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+}
+
+.profile-streak-emblem {
+  flex: 0 0 96px;
+  width: 96px;
+  height: 108px;
+  display: grid;
+  place-items: center;
+}
+
+.profile-streak-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.profile-streak-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.streak-tier-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  background: rgba(14, 165, 233, 0.16);
+  color: #bae6fd;
+  font-family: var(--font-display);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+}
+
+.streak-days-big {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #7dd3fc;
+  text-shadow: 0 0 12px rgba(56, 189, 248, 0.55);
+}
+
+.profile-streak-next {
+  margin-top: 4px;
+  font-size: 0.74rem;
+  color: var(--text-soft);
+}
+
+.streak-fill {
+  background: linear-gradient(90deg, #0ea5e9, #38bdf8, #34d399);
+}
+
+.streak-milestones-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.streak-ms-pill {
+  padding: 2px 6px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(6, 14, 32, 0.8);
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+}
+
+.streak-ms-pill.is-unlocked {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(14, 165, 233, 0.2);
+  color: #e0f2fe;
+}
+
+.streak-ms-pill.is-current {
+  border-color: #34d399;
+  color: #6ee7b7;
+  box-shadow: 0 0 10px rgba(52, 211, 153, 0.3);
+}
+
+/* Sword Plunging Into Shield + Blue Background Fire Animation */
+.streak-emblem-svg {
+  overflow: visible;
+  display: block;
+}
+
+.emblem-blue-fire-group {
+  transform-origin: 110px 158px;
+  animation: blueFireRoar 1.5s ease-in-out infinite alternate;
+}
+
+.emblem-blue-fire-inner {
+  transform-origin: 110px 156px;
+  animation: blueFireRoar 1.05s ease-in-out infinite alternate-reverse;
+}
+
+.streak-emblem-svg.is-striking .emblem-sword-group {
+  animation: swordStrikeDown 0.62s cubic-bezier(0.18, 0.92, 0.28, 1.04) both;
+}
+
+.streak-emblem-svg.is-striking .emblem-shield-group {
+  transform-origin: 110px 135px;
+  animation: shieldImpactShock 0.72s ease-out both;
+}
+
+.streak-emblem-svg.is-striking .emblem-blue-fire-group {
+  animation:
+    blueFireErupt 0.78s cubic-bezier(0.22, 1, 0.36, 1) both,
+    blueFireRoar 1.4s ease-in-out 0.78s infinite alternate;
+}
+
+.streak-emblem-svg.is-striking .emblem-blue-fire-inner {
+  animation:
+    blueFireErupt 0.78s cubic-bezier(0.22, 1, 0.36, 1) both,
+    blueFireRoar 0.98s ease-in-out 0.78s infinite alternate-reverse;
+}
+
+.streak-emblem-svg.is-striking .emblem-laurel-group {
+  transform-origin: 110px 145px;
+  animation: laurelUnfurl 0.85s ease-out 0.38s both;
+}
+
+.streak-emblem-svg.is-striking .emblem-impact-ring {
+  transform-origin: 110px 132px;
+  animation: impactShockRing 0.95s ease-out 0.44s both;
+}
+
+@keyframes swordStrikeDown {
+  0% {
+    opacity: 0;
+    transform: translateY(-135px) scale(1.08);
+    filter: drop-shadow(0 0 22px #7dd3fc);
+  }
+  20% {
+    opacity: 1;
+  }
+  78% {
+    transform: translateY(4px) scale(1);
+    filter: drop-shadow(0 0 26px #38bdf8);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes shieldImpactShock {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.75;
+  }
+  65% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  78% {
+    transform: scale(1.045) translateY(3px);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes blueFireErupt {
+  0%, 48% {
+    opacity: 0;
+    transform: scale(0.55) translateY(18px);
+  }
+  76% {
+    opacity: 1;
+    transform: scale(1.1) translateY(-4px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes blueFireRoar {
+  0% {
+    transform: scaleY(0.96) scaleX(1.02) translateY(1px);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scaleY(1.05) scaleX(0.97) translateY(-2px);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleY(0.99) scaleX(1.03) translateY(0);
+    opacity: 0.95;
+  }
+}
+
+@keyframes laurelUnfurl {
+  0% {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes impactShockRing {
+  0% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  25% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.65);
+  }
 }
 
 .daily-bonus-meter {
@@ -3325,15 +3489,15 @@ body {
   position: relative;
   overflow: hidden;
   width: 100%;
-  max-width: 480px;
+  max-width: 490px;
   text-align: center;
   padding: 28px 24px;
-  border-color: rgba(251, 146, 60, 0.72);
+  border-color: rgba(56, 189, 248, 0.72);
   background:
-    radial-gradient(circle at 50% 34%, rgba(249, 115, 22, 0.28), rgba(6, 13, 30, 0.98) 65%);
+    radial-gradient(circle at 50% 34%, rgba(14, 165, 233, 0.28), rgba(6, 13, 30, 0.98) 65%);
   box-shadow:
-    0 0 64px rgba(249, 115, 22, 0.52),
-    inset 0 0 36px rgba(251, 191, 36, 0.14);
+    0 0 64px rgba(14, 165, 233, 0.52),
+    inset 0 0 36px rgba(56, 189, 248, 0.14);
   animation: popReveal 0.34s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -3342,8 +3506,8 @@ body {
   z-index: 2;
   display: flex;
   justify-content: center;
-  margin: 4px auto 12px;
-  filter: drop-shadow(0 0 28px rgba(249, 115, 22, 0.65));
+  margin: 4px auto 10px;
+  filter: drop-shadow(0 0 28px rgba(56, 189, 248, 0.65));
 }
 
 .shield-streak-banner {
@@ -3352,13 +3516,13 @@ body {
   display: inline-block;
   margin-top: 8px;
   padding: 4px 14px;
-  border: 1px solid rgba(251, 146, 60, 0.6);
-  background: rgba(124, 45, 18, 0.38);
+  border: 1px solid rgba(56, 189, 248, 0.6);
+  background: rgba(14, 165, 233, 0.2);
   font-family: var(--font-display);
-  font-size: 0.9rem;
+  font-size: 0.92rem;
   font-weight: 800;
   letter-spacing: 0.14em;
-  color: #fde047;
+  color: #e0f2fe;
 }
 
 .warn-accent {

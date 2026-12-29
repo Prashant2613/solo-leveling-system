@@ -411,16 +411,20 @@ class TestSystemServer(unittest.TestCase):
         self.assertNotIn("📌", app_js)
 
         for feature_id in [
-            'id="daily-streak-shield"',
+            'id="profile-streak-showcase"',
+            'id="profile-streak-emblem"',
+            'id="profile-streak-days"',
             'id="completed-quest-history-list"',
             'id="btn-open-quest-history"',
             'id="shield-clear-overlay"',
             'id="shield-clear-stage"',
+            'id="shield-clear-tier"',
         ]:
             self.assertIn(feature_id, index_html)
 
+        self.assertNotIn('id="daily-streak-shield"', index_html)
         self.assertIn("completedHistory:", app_js)
-        self.assertIn("renderFireShieldSvg", app_js)
+        self.assertIn("renderStreakEmblemSvg", app_js)
         self.assertIn("repeat-count", app_js)
         self.assertIn("Number(Boolean(a.completedToday)) - Number(Boolean(b.completedToday))", app_js)
 

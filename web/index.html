@@ -155,15 +155,9 @@
             </div>
           </div>
 
-          <!-- Slim Daily Clear Bonus Bar + Live Streak Shield -->
+          <!-- Slim Daily Clear Bonus Bar -->
           <div class="daily-bonus-banner" id="daily-bonus-banner">
-            <div class="daily-bonus-left">
-              <button id="daily-streak-shield" class="daily-streak-shield" type="button" title="Daily Streak Shield — Complete all daily quests to ignite">
-                <span id="daily-streak-shield-svg" class="shield-icon-slot"></span>
-                <span id="daily-streak-text" class="mono-num">0 DAY STREAK</span>
-              </button>
-              <span id="daily-bonus-status" class="daily-bonus-text">Add daily quests to begin</span>
-            </div>
+            <span id="daily-bonus-status" class="daily-bonus-text">Add daily quests to begin</span>
             <div class="daily-bonus-meter">
               <span id="daily-bonus-ratio" class="mono-num">0 / 0</span>
               <div class="meter-track bonus-track">
@@ -260,6 +254,22 @@
               </div>
               <div id="hunter-title-display" class="hunter-title">The Weakest Hunter</div>
               <p id="profile-rank-lore" class="profile-rank-lore"></p>
+            </div>
+          </div>
+
+          <!-- DAILY STREAK AEGIS EVOLUTION SHOWCASE (SHOWN IN PROFILE) -->
+          <div id="profile-streak-showcase" class="profile-streak-showcase">
+            <div id="profile-streak-emblem" class="profile-streak-emblem"></div>
+            <div class="profile-streak-meta">
+              <div class="profile-streak-top">
+                <span id="profile-streak-tier" class="streak-tier-badge">TIER I • IRON AEGIS</span>
+                <strong id="profile-streak-days" class="streak-days-big mono-num">0 DAY STREAK</strong>
+              </div>
+              <div id="profile-streak-next" class="profile-streak-next">Clear all daily quests today to ignite Day 1</div>
+              <div class="meter-track bonus-track" style="margin:6px 0;">
+                <div id="profile-streak-fill" class="meter-fill streak-fill" style="width: 0%"></div>
+              </div>
+              <div id="profile-streak-milestones" class="streak-milestones-row"></div>
             </div>
           </div>
         </div>
@@ -837,13 +847,14 @@
       <div class="corner-bracket br"></div>
       <div id="shield-ember-burst" class="ember-burst" aria-hidden="true"></div>
 
-      <div class="ascension-kicker" style="color:#fdba74">[ DAILY DIRECTIVE COMPLETE • STREAK SHIELD IGNITED ]</div>
+      <div class="ascension-kicker" style="color:#7dd3fc">[ DAILY DIRECTIVE COMPLETE • AEGIS SHIELD FORGED ]</div>
       <div id="shield-clear-stage" class="shield-clear-stage"></div>
       <h2 class="ascension-title">ALL DAILY QUESTS CLEARED</h2>
-      <div id="shield-clear-streak" class="shield-streak-banner">1 DAY STREAK ACTIVE</div>
-      <p class="ascension-lore">The flame inside your Aegis Shield burns stronger. Return tomorrow to preserve your streak.</p>
+      <div id="shield-clear-tier" class="streak-tier-badge" style="margin-top:6px;">TIER I • IRON AEGIS</div>
+      <div id="shield-clear-streak" class="shield-streak-banner">1 DAY STREAK IGNITED</div>
+      <p id="shield-clear-lore" class="ascension-lore">The Azure Blade descends into the Aegis while blue mana flames roar from behind. Return tomorrow to evolve your Shield!</p>
       <div id="shield-clear-rewards" class="ascension-rewards">+75 BONUS EXP GRANTED</div>
-      <button id="btn-close-shield-clear" class="sys-btn primary large" type="button">CLAIM SHIELD &amp; CONTINUE</button>
+      <button id="btn-close-shield-clear" class="sys-btn primary large" type="button">ACCEPT &amp; CONTINUE</button>
     </div>
   </div>
 

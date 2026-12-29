@@ -83,71 +83,271 @@ function renderSubtlePinIcon(size = 11) {
   `;
 }
 
-function renderFireShieldSvg({ ablaze = false, size = 24, idSuffix = 'banner' } = {}) {
+const STREAK_TIERS = [
+  {
+    tier: 1,
+    roman: 'I',
+    minDays: 0,
+    name: 'IRON AEGIS',
+    unlockHint: 'Maintain 3 days to unlock Azure Runes & Twin Flames',
+    rimLight: '#7dd3fc',
+    rimDark: '#1e3a8a',
+    gemColor: '#38bdf8',
+  },
+  {
+    tier: 2,
+    roman: 'II',
+    minDays: 3,
+    name: 'AZURE BLAZE SHIELD',
+    unlockHint: 'Reach 7 days to unlock Emerald Laurel Leaves',
+    rimLight: '#bae6fd',
+    rimDark: '#0284c7',
+    gemColor: '#f43f5e',
+  },
+  {
+    tier: 3,
+    roman: 'III',
+    minDays: 7,
+    name: 'LAUREL VANGUARD',
+    unlockHint: 'Reach 14 days to unlock the Solar Halo & Astral Crystals',
+    rimLight: '#fde68a',
+    rimDark: '#b45309',
+    gemColor: '#34d399',
+  },
+  {
+    tier: 4,
+    roman: 'IV',
+    minDays: 14,
+    name: 'MONARCH AEGIS',
+    unlockHint: 'Reach 30 days to awaken Immortal Sovereign Wings',
+    rimLight: '#fef08a',
+    rimDark: '#d97706',
+    gemColor: '#a855f7',
+  },
+  {
+    tier: 5,
+    roman: 'V',
+    minDays: 30,
+    name: 'IMMORTAL SOVEREIGN',
+    unlockHint: 'Maximum Shield & Blade Evolution Unlocked!',
+    rimLight: '#ffffff',
+    rimDark: '#f59e0b',
+    gemColor: '#22d3ee',
+  },
+];
+
+function getStreakTierInfo(days = 0) {
+  const cleanDays = Math.max(0, Number(days) || 0);
+  let current = STREAK_TIERS[0];
+  for (const t of STREAK_TIERS) {
+    if (cleanDays >= t.minDays) current = t;
+  }
+  const idx = STREAK_TIERS.indexOf(current);
+  const next = idx < STREAK_TIERS.length - 1 ? STREAK_TIERS[idx + 1] : null;
+  let pct = 100;
+  if (next) {
+    const span = Math.max(1, next.minDays - current.minDays);
+    pct = Math.min(100, Math.max(0, ((cleanDays - current.minDays) / span) * 100));
+  }
+  return { current, next, days: cleanDays, pct };
+}
+
+function renderStreakEmblemSvg({ streakDays = 0, ablaze = true, animated = false, size = 180, idSuffix = 'emblem' } = {}) {
   const s = String(idSuffix).replace(/[^a-zA-Z0-9_-]/g, '');
-  const rim = ablaze ? '#fb923c' : '#38bdf8';
-  const rimHi = ablaze ? '#fde047' : '#bae6fd';
-  const fireContent = ablaze
+  const { current } = getStreakTierInfo(streakDays);
+  const tier = current.tier;
+  const height = Math.round(size * 1.12);
+
+  // Layer 1 (Back Astral Halo & Sovereign Crown Rings - Tier 4 & Tier 5)
+  const haloBack =
+    tier >= 4
+      ? `
+      <g class="emblem-relic-group">
+        <circle cx="110" cy="116" r="64" fill="url(#solarHalo_${s})" opacity="0.72" />
+        <circle cx="110" cy="116" r="62" fill="none" stroke="#bae6fd" stroke-width="1.4" stroke-dasharray="6 4" opacity="0.65" />
+        ${
+          tier >= 5
+            ? `<path d="M22 108 Q50 56 84 62 Q64 96 58 134 Q36 122 22 108 Z" fill="url(#blueFire_${s})" opacity="0.45" />
+               <path d="M198 108 Q170 56 136 62 Q156 96 162 134 Q184 122 198 108 Z" fill="url(#blueFire_${s})" opacity="0.45" />
+               <polygon points="110,10 114,20 124,22 114,26 110,36 106,26 96,22 106,20" fill="#e0f2fe" opacity="0.9" />`
+            : ''
+        }
+      </g>
+    `
+      : '';
+
+  // Layer 2 (Roaring Blue Fire growing from the background of the shield)
+  const fireScale = tier >= 3 ? 1.06 : tier >= 2 ? 0.96 : 0.86;
+  const blueFireBack = ablaze
     ? `
-      <g class="shield-flame-group">
-        <path d="M60 22 C74 42 94 56 91 84 C89 103 75 117 60 124 C45 117 31 103 29 84 C26 56 46 42 60 22 Z" fill="url(#fireOuter_${s})" />
+      <g class="emblem-blue-fire-group" transform="translate(110 156) scale(${fireScale}) translate(-110 -156)">
+        <!-- Left & Right Wing Flames behind Shield -->
+        <path d="M62 186 C36 172 22 146 30 118 C34 103 44 92 40 72 C53 84 58 96 63 114 C64 88 73 72 86 58 C84 82 88 102 96 122 Z" fill="url(#blueFire_${s})" />
+        <path d="M158 186 C184 172 198 146 190 118 C186 103 176 92 180 72 C167 84 162 96 157 114 C156 88 147 72 134 58 C136 82 132 102 124 122 Z" fill="url(#blueFire_${s})" />
+        <!-- Upper Center Blaze behind Shield Shoulders -->
+        <path d="M52 150 C38 118 46 78 68 48 C68 72 82 90 110 64 C138 90 152 72 152 48 C174 78 182 118 168 150 L110 218 Z" fill="url(#blueFire_${s})" opacity="0.92" />
       </g>
-      <g class="shield-flame-inner">
-        <path d="M60 39 C70 55 81 67 78 88 C75 103 68 112 60 116 C52 112 45 103 42 88 C39 67 50 55 60 39 Z" fill="url(#fireCore_${s})" />
+      <g class="emblem-blue-fire-inner" transform="translate(110 156) scale(${fireScale}) translate(-110 -156)">
+        <path d="M65 156 C51 124 55 96 72 68 C77 88 92 102 110 86 C128 102 143 88 148 68 C165 96 169 124 155 156 L110 206 Z" fill="url(#blueCore_${s})" opacity="0.88" />
+        <circle cx="44" cy="96" r="2.6" fill="#e0f2fe" />
+        <circle cx="176" cy="94" r="2.6" fill="#e0f2fe" />
+        <circle cx="62" cy="58" r="2" fill="#7dd3fc" />
+        <circle cx="158" cy="56" r="2" fill="#7dd3fc" />
       </g>
-      <circle cx="43" cy="52" r="2.2" fill="#fde047" opacity="0.9" />
-      <circle cx="78" cy="48" r="2" fill="#fdba74" opacity="0.88" />
-      <circle cx="61" cy="30" r="2.4" fill="#ffffff" opacity="0.92" />
     `
     : `
-      <path d="M60 32 L78 68 L60 102 L42 68 Z" fill="rgba(56, 189, 248, 0.16)" stroke="#38bdf8" stroke-width="1.5" stroke-opacity="0.65" />
-      <circle cx="60" cy="68" r="6" fill="#38bdf8" fill-opacity="0.45" />
+      <g opacity="0.34">
+        <path d="M62 174 C44 152 46 116 64 90 L110 198 Z" fill="#0ea5e9" />
+        <path d="M158 174 C176 152 174 116 156 90 L110 198 Z" fill="#0ea5e9" />
+      </g>
     `;
 
+  // Layer 3 (Emerald-Cyan Laurel Leaves flanking shield - Unlocked at Tier 3 / 7+ Days)
+  const laurelLeaves =
+    tier >= 3
+      ? `
+      <g class="emblem-laurel-group">
+        <!-- Left Laurel Leaves -->
+        <path d="M98 206 C70 196 42 164 26 118" fill="none" stroke="#0f766e" stroke-width="2.5" stroke-linecap="round" />
+        <path d="M74 195 C55 190 42 178 36 164 C52 167 65 178 74 195 Z" fill="url(#laurelGrad_${s})" stroke="#0f172a" stroke-width="1" />
+        <path d="M60 176 C40 166 28 152 24 134 C40 142 54 156 60 176 Z" fill="url(#laurelGrad_${s})" stroke="#0f172a" stroke-width="1" />
+        <path d="M49 152 C30 138 20 122 18 102 C35 112 45 130 49 152 Z" fill="url(#laurelGrad_${s})" stroke="#0f172a" stroke-width="1" />
+        ${
+          tier >= 4
+            ? `<path d="M41 124 C27 108 21 90 22 72 C36 86 41 104 41 124 Z" fill="#a7f3d0" stroke="#065f46" stroke-width="1" />`
+            : ''
+        }
+        <!-- Right Laurel Leaves -->
+        <path d="M122 206 C150 196 178 164 194 118" fill="none" stroke="#0f766e" stroke-width="2.5" stroke-linecap="round" />
+        <path d="M146 195 C165 190 178 178 184 164 C168 167 155 178 146 195 Z" fill="url(#laurelGrad_${s})" stroke="#0f172a" stroke-width="1" />
+        <path d="M160 176 C180 166 192 152 196 134 C180 142 166 156 160 176 Z" fill="url(#laurelGrad_${s})" stroke="#0f172a" stroke-width="1" />
+        <path d="M171 152 C190 138 200 122 202 102 C185 112 175 130 171 152 Z" fill="url(#laurelGrad_${s})" stroke="#0f172a" stroke-width="1" />
+        ${
+          tier >= 4
+            ? `<path d="M179 124 C193 108 199 90 198 72 C184 86 179 104 179 124 Z" fill="#a7f3d0" stroke="#065f46" stroke-width="1" />`
+            : ''
+        }
+      </g>
+    `
+      : '';
+
+  // Layer 4 (Evolving Shield Body)
+  const filigree =
+    tier >= 2
+      ? `
+      <path d="M72 104 Q82 96 86 112 Q78 118 76 108" fill="none" stroke="${current.rimLight}" stroke-width="1.3" opacity="0.6" />
+      <path d="M148 104 Q138 96 134 112 Q142 118 144 108" fill="none" stroke="${current.rimLight}" stroke-width="1.3" opacity="0.6" />
+      <circle cx="67" cy="96" r="2.6" fill="${current.rimLight}" />
+      <circle cx="153" cy="96" r="2.6" fill="${current.rimLight}" />
+    `
+      : '';
+
   return `
-    <svg width="${size}" height="${Math.round(size * 1.13)}" viewBox="0 0 120 136" role="img" aria-label="${ablaze ? 'Blazing Streak Shield' : 'Streak Shield'}" xmlns="http://www.w3.org/2000/svg">
+    <svg class="streak-emblem-svg ${animated ? 'is-striking' : ''}" width="${size}" height="${height}" viewBox="0 0 220 245" role="img" aria-label="${current.name}" xmlns="http://www.w3.org/2000/svg">
       <defs>
-        <clipPath id="shieldClip_${s}">
-          <path d="M60 10 L106 27 L101 76 C97 104 79 119 60 128 C41 119 23 104 19 76 L14 27 Z" />
-        </clipPath>
-        <linearGradient id="shieldShell_${s}" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stop-color="${ablaze ? '#2b0e08' : '#081734'}" />
-          <stop offset="100%" stop-color="${ablaze ? '#0f0606' : '#030816'}" />
+        <linearGradient id="blueFire_${s}" x1="0%" y1="100%" x2="0%" y2="0%">
+          <stop offset="0%" stop-color="#1d4ed8" />
+          <stop offset="45%" stop-color="#0ea5e9" />
+          <stop offset="82%" stop-color="#38bdf8" />
+          <stop offset="100%" stop-color="#bae6fd" />
         </linearGradient>
-        <linearGradient id="fireOuter_${s}" x1="0%" y1="100%" x2="0%" y2="0%">
-          <stop offset="0%" stop-color="#dc2626" />
-          <stop offset="52%" stop-color="#f97316" />
-          <stop offset="100%" stop-color="#facc15" />
-        </linearGradient>
-        <linearGradient id="fireCore_${s}" x1="0%" y1="100%" x2="0%" y2="0%">
-          <stop offset="0%" stop-color="#fb923c" />
-          <stop offset="55%" stop-color="#fef08a" />
+        <linearGradient id="blueCore_${s}" x1="0%" y1="100%" x2="0%" y2="0%">
+          <stop offset="0%" stop-color="#38bdf8" />
+          <stop offset="55%" stop-color="#a5f3fc" />
           <stop offset="100%" stop-color="#ffffff" />
         </linearGradient>
+        <linearGradient id="shieldMetal_${s}" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#1e3a5f" />
+          <stop offset="50%" stop-color="#0f1e38" />
+          <stop offset="100%" stop-color="#060e20" />
+        </linearGradient>
+        <linearGradient id="rimGrad_${s}" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="${current.rimLight}" />
+          <stop offset="50%" stop-color="${current.rimDark}" />
+          <stop offset="100%" stop-color="${current.rimLight}" />
+        </linearGradient>
+        <linearGradient id="bladeGrad_${s}" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#0284c7" />
+          <stop offset="45%" stop-color="#67e8f9" />
+          <stop offset="55%" stop-color="#f0f9ff" />
+          <stop offset="100%" stop-color="#0ea5e9" />
+        </linearGradient>
+        <linearGradient id="laurelGrad_${s}" x1="0%" y1="100%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#047857" />
+          <stop offset="55%" stop-color="#10b981" />
+          <stop offset="100%" stop-color="#5eead4" />
+        </linearGradient>
+        <radialGradient id="solarHalo_${s}" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#7dd3fc" stop-opacity="0.7" />
+          <stop offset="60%" stop-color="#38bdf8" stop-opacity="0.22" />
+          <stop offset="100%" stop-color="#020617" stop-opacity="0" />
+        </radialGradient>
       </defs>
 
-      <!-- Shield Exterior Armor Plate -->
-      <path
-        d="M60 6 L111 24 L105 78 C100 108 81 124 60 133 C39 124 20 108 15 78 L9 24 Z"
-        fill="url(#shieldShell_${s})"
-        stroke="${rim}"
-        stroke-width="3.2"
-        stroke-linejoin="round"
-      />
+      <!-- Back Halo / Wings + Roaring Blue Fire Behind Shield -->
+      ${haloBack}
+      ${blueFireBack}
 
-      <!-- Fire / Energy Animated Strictly Inside the Shield Crest -->
-      <g clip-path="url(#shieldClip_${s})">
-        ${fireContent}
+      <!-- Laurel Leaves around Shield -->
+      ${laurelLeaves}
+
+      <!-- Impact Shockwave Ring (Animated on Sword Strike) -->
+      ${animated ? `<circle class="emblem-impact-ring" cx="110" cy="132" r="46" fill="none" stroke="#bae6fd" stroke-width="2.5" opacity="0" />` : ''}
+
+      <!-- Armored Shield Crest -->
+      <g class="emblem-shield-group">
+        <path
+          d="M110 74 L164 88 L156 154 C150 185 130 206 110 218 C90 206 70 185 64 154 L56 88 Z"
+          fill="url(#shieldMetal_${s})"
+          stroke="url(#rimGrad_${s})"
+          stroke-width="4.5"
+          stroke-linejoin="round"
+        />
+        <path
+          d="M110 83 L154 95 L147 151 C142 177 126 194 110 205 C94 194 78 177 73 151 L66 95 Z"
+          fill="rgba(4, 12, 28, 0.55)"
+          stroke="${current.rimLight}"
+          stroke-width="1.3"
+          stroke-opacity="0.6"
+        />
+        ${filigree}
       </g>
 
-      <!-- Inner Etched System Frame Line -->
-      <path
-        d="M60 14 L101 29 L96 75 C92 100 76 113 60 122 C44 113 28 100 24 75 L19 29 Z"
-        fill="none"
-        stroke="${rimHi}"
-        stroke-width="1.3"
-        stroke-opacity="0.72"
-      />
+      <!-- Descending Broadsword Planted Down Center -->
+      <g class="emblem-sword-group">
+        <!-- Pommel Orb -->
+        <circle cx="110" cy="27" r="10.5" fill="#1e293b" stroke="${current.rimLight}" stroke-width="2" />
+        <circle cx="110" cy="27" r="5.5" fill="${current.gemColor}" />
+        <circle cx="108" cy="25" r="1.8" fill="#ffffff" opacity="0.85" />
+        <!-- Wrapped Hilt -->
+        <rect x="104.5" y="37" width="11" height="29" rx="2" fill="#1e1b4b" stroke="${current.rimLight}" stroke-width="1.4" />
+        <line x1="105" y1="43" x2="115" y2="43" stroke="#7dd3fc" stroke-width="1.1" opacity="0.6" />
+        <line x1="105" y1="49" x2="115" y2="49" stroke="#7dd3fc" stroke-width="1.1" opacity="0.6" />
+        <line x1="105" y1="55" x2="115" y2="55" stroke="#7dd3fc" stroke-width="1.1" opacity="0.6" />
+        <line x1="105" y1="61" x2="115" y2="61" stroke="#7dd3fc" stroke-width="1.1" opacity="0.6" />
+        <!-- Crossguard (Flared Winged Guard at Tier 3+) -->
+        <path
+          d="${
+            tier >= 3
+              ? 'M82 65 Q96 71 110 66 Q124 71 138 65 L134 78 Q110 81 86 78 Z'
+              : 'M89 67 L131 67 L127 77 L93 77 Z'
+          }"
+          fill="url(#rimGrad_${s})"
+          stroke="#0f172a"
+          stroke-width="1.6"
+          stroke-linejoin="round"
+        />
+        <!-- Glowing Azure Broadsword Blade -->
+        <path
+          d="M100 77 L120 77 L118 186 L110 214 L102 186 Z"
+          fill="url(#bladeGrad_${s})"
+          stroke="#0f172a"
+          stroke-width="1.6"
+          stroke-linejoin="round"
+        />
+        <line x1="110" y1="81" x2="110" y2="195" stroke="#0c4a6e" stroke-width="1.8" opacity="0.72" />
+        <line x1="106.5" y1="83" x2="106.5" y2="178" stroke="#ffffff" stroke-width="1.3" opacity="0.78" />
+      </g>
     </svg>
   `;
 }
@@ -1629,25 +1829,46 @@ class SoloLevelingApp {
   showFireShieldClearModal() {
     const overlay = document.getElementById('shield-clear-overlay');
     const stage = document.getElementById('shield-clear-stage');
+    const tierEl = document.getElementById('shield-clear-tier');
     const streakEl = document.getElementById('shield-clear-streak');
+    const loreEl = document.getElementById('shield-clear-lore');
     const rewardsEl = document.getElementById('shield-clear-rewards');
     const embersEl = document.getElementById('shield-ember-burst');
     if (!overlay || !stage) return;
 
-    stage.innerHTML = renderFireShieldSvg({ ablaze: true, size: 152, idSuffix: 'overlay' });
     const days = this.state.streak || 1;
+    const tierInfo = getStreakTierInfo(days);
+
+    // Re-trigger fresh CSS animation cleanly
+    stage.innerHTML = '';
+    stage.innerHTML = renderStreakEmblemSvg({
+      streakDays: days,
+      ablaze: true,
+      animated: true,
+      size: 200,
+      idSuffix: 'overlay',
+    });
+
+    if (tierEl) {
+      tierEl.textContent = `TIER ${tierInfo.current.roman} • ${tierInfo.current.name}`;
+    }
     if (streakEl) {
-      streakEl.textContent = `${days} ${days === 1 ? 'DAY' : 'DAYS'} STREAK IGNITED`;
+      streakEl.textContent = `${days} ${days === 1 ? 'DAY' : 'DAYS'} STREAK SECURED`;
+    }
+    if (loreEl) {
+      loreEl.textContent = tierInfo.next
+        ? `The Azure Blade forged your Shield! ${tierInfo.next.minDays - days} more day(s) to evolve into Tier ${tierInfo.next.roman} (${tierInfo.next.name}).`
+        : `You wield the ${tierInfo.current.name} — the pinnacle of daily discipline!`;
     }
     if (rewardsEl) {
-      rewardsEl.textContent = `+${DAILY_CLEAR_BONUS_EXP} BONUS EXP GRANTED • STREAK SHIELD ACTIVE`;
+      rewardsEl.textContent = `+${DAILY_CLEAR_BONUS_EXP} BONUS EXP GRANTED`;
     }
     if (embersEl) {
       embersEl.innerHTML = Array.from({ length: 18 }, (_, idx) => {
         const left = ((idx * 19 + 5) % 92) + 4;
         const duration = 1.3 + ((idx * 11) % 12) * 0.1;
         const delay = ((idx * 7) % 10) * 0.11;
-        return `<span class="ember-spark" style="left:${left}%;animation-duration:${duration}s;animation-delay:${delay}s"></span>`;
+        return `<span class="ember-spark" style="left:${left}%;animation-duration:${duration}s;animation-delay:${delay}s;background:radial-gradient(circle,#e0f2fe 0%,#38bdf8 65%,#1d4ed8 100%);box-shadow:0 0 10px #38bdf8"></span>`;
       }).join('');
     }
     overlay.hidden = false;
@@ -2067,6 +2288,58 @@ class SoloLevelingApp {
     document.getElementById('metric-streak').textContent = String(this.state.streak || 0);
     document.getElementById('metric-today-clears').textContent = `${doneDailies}/${totalDailies}`;
     document.getElementById('metric-bosses-slain').textContent = String(this.state.shadowArchive.length);
+
+    // Evolving Streak Sword & Shield Showcase inside Profile
+    const streakDays = this.state.streak || 0;
+    const tierInfo = getStreakTierInfo(streakDays);
+    const streakEmblemEl = document.getElementById('profile-streak-emblem');
+    const streakTierEl = document.getElementById('profile-streak-tier');
+    const streakDaysEl = document.getElementById('profile-streak-days');
+    const streakNextEl = document.getElementById('profile-streak-next');
+    const streakFillEl = document.getElementById('profile-streak-fill');
+    const streakMsEl = document.getElementById('profile-streak-milestones');
+
+    const isLit = streakDays >= 1 || (totalDailies > 0 && doneDailies === totalDailies);
+    if (streakEmblemEl) {
+      streakEmblemEl.innerHTML = renderStreakEmblemSvg({
+        streakDays,
+        ablaze: isLit,
+        animated: false,
+        size: 92,
+        idSuffix: 'profile',
+      });
+    }
+    if (streakTierEl) {
+      streakTierEl.textContent = `TIER ${tierInfo.current.roman} • ${tierInfo.current.name}`;
+    }
+    if (streakDaysEl) {
+      streakDaysEl.textContent = `${streakDays} ${streakDays === 1 ? 'DAY' : 'DAYS'} STREAK`;
+    }
+    if (streakNextEl) {
+      streakNextEl.textContent = tierInfo.next
+        ? `${tierInfo.next.minDays - streakDays} day(s) to Tier ${tierInfo.next.roman} (${tierInfo.next.name}) — ${tierInfo.current.unlockHint}`
+        : tierInfo.current.unlockHint;
+    }
+    if (streakFillEl) {
+      streakFillEl.style.width = `${tierInfo.pct.toFixed(1)}%`;
+    }
+    if (streakMsEl) {
+      const checks = [
+        { label: '1D SPARK', min: 1 },
+        { label: '3D BLAZE', min: 3 },
+        { label: '7D LEAVES', min: 7 },
+        { label: '14D HALO', min: 14 },
+        { label: '30D CROWN', min: 30 },
+      ];
+      streakMsEl.innerHTML = checks
+        .map((c, i) => {
+          const unlocked = streakDays >= c.min;
+          const nextMin = checks[i + 1]?.min ?? 99999;
+          const isCur = unlocked && streakDays < nextMin;
+          return `<span class="streak-ms-pill ${unlocked ? 'is-unlocked' : ''} ${isCur ? 'is-current' : ''}">${c.label}</span>`;
+        })
+        .join('');
+    }
   }
 
   renderDailyQuests() {
@@ -2088,18 +2361,6 @@ class SoloLevelingApp {
         : bonusClaimed
           ? `ALL CLEARED! +${DAILY_CLEAR_BONUS_EXP} Bonus EXP claimed`
           : `Clear all for +${DAILY_CLEAR_BONUS_EXP} Bonus EXP`;
-
-    const streakShieldBtn = document.getElementById('daily-streak-shield');
-    const streakSvgSlot = document.getElementById('daily-streak-shield-svg');
-    const streakTextEl = document.getElementById('daily-streak-text');
-    const streakDays = this.state.streak || 0;
-    if (streakShieldBtn) streakShieldBtn.classList.toggle('is-ablaze', allCleared);
-    if (streakSvgSlot) {
-      streakSvgSlot.innerHTML = renderFireShieldSvg({ ablaze: allCleared, size: 22, idSuffix: 'banner' });
-    }
-    if (streakTextEl) {
-      streakTextEl.textContent = `${streakDays} ${streakDays === 1 ? 'DAY' : 'DAYS'} STREAK`;
-    }
 
     if (total === 0) {
       listEl.innerHTML = `<div class="empty-state-box">No daily tasks yet. Tap + ADD DAILY above to create your first quest.</div>`;
@@ -3182,18 +3443,6 @@ class SoloLevelingApp {
     });
     document.getElementById('shield-clear-overlay').addEventListener('click', (e) => {
       if (e.target === e.currentTarget) e.currentTarget.hidden = true;
-    });
-    document.getElementById('daily-streak-shield').addEventListener('click', () => {
-      const total = this.state.dailyQuests.length;
-      const done = this.state.dailyQuests.filter((q) => q.completedToday).length;
-      if (total > 0 && done === total) {
-        this.showFireShieldClearModal();
-      } else {
-        this.showToast(
-          'STREAK SHIELD',
-          `Current Streak: ${this.state.streak || 0} Day(s). Complete all daily quests today to ignite the Fire Shield!`
-        );
-      }
     });
     document.getElementById('btn-open-quest-history').addEventListener('click', () => {
       this.switchView('log');

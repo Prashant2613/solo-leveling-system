@@ -273,6 +273,33 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.topbar-streak-pill {
+  margin-left: auto;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  background: rgba(8, 17, 38, 0.85);
+  color: #94a3b8;
+  font-size: 0.62rem;
+  font-weight: 700;
+  border-radius: 2px;
+}
+
+.topbar-streak-pill.is-active {
+  border-color: rgba(56, 189, 248, 0.62);
+  background: rgba(14, 165, 233, 0.16);
+  color: #7dd3fc;
+  text-shadow: 0 0 8px rgba(56, 189, 248, 0.5);
+}
+
+.topbar-streak-svg {
+  flex: 0 0 auto;
 }
 
 .topbar-progress-wrap {

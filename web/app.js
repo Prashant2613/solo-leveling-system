@@ -2108,6 +2108,11 @@ class SoloLevelingApp {
     document.getElementById('topbar-level-pill').textContent = `LV.${String(levelInfo.level).padStart(2, '0')}`;
     document.getElementById('topbar-rank-badge').textContent = rank.shortLabel;
     document.getElementById('topbar-rank-class').textContent = rank.classification;
+    const topStreakPill = document.getElementById('topbar-streak-pill');
+    const topStreakNum = document.getElementById('topbar-streak-num');
+    const streakVal = Math.max(0, Number(this.state.streak) || 0);
+    if (topStreakNum) topStreakNum.textContent = String(streakVal);
+    if (topStreakPill) topStreakPill.classList.toggle('is-active', streakVal > 0);
     document.getElementById('topbar-rank-fill').style.width = `${rankProg.percent.toFixed(1)}%`;
     document.getElementById('topbar-rank-pct').textContent = `${Math.round(rankProg.percent)}%`;
   }

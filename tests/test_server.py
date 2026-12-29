@@ -411,6 +411,8 @@ class TestSystemServer(unittest.TestCase):
         self.assertNotIn("📌", app_js)
 
         for feature_id in [
+            'id="topbar-streak-pill"',
+            'id="topbar-streak-num"',
             'id="profile-streak-showcase"',
             'id="profile-streak-emblem"',
             'id="profile-streak-days"',
